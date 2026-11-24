@@ -4,6 +4,12 @@ TodoFlow combines a React/Redux frontend with a FastAPI backend built using
 Domain-Driven Design (DDD). Follow this guide to run the main application on
 Windows with PowerShell.
 
+## Internship experience and resume
+
+Read the [Cloudpacer internship learning and resume README](docs/internship/README.md)
+for a detailed account of the project work, technical skills, and a concise
+paragraph ready to adapt for a resume.
+
 ## Project folders
 
 ```text

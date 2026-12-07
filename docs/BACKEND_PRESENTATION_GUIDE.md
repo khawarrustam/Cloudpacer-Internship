@@ -1,5 +1,11 @@
 # TodoFlow DDD Backend Presentation Guide
 
+> **Note:** This walkthrough describes the earlier **Python/FastAPI** version of
+> the DDD backend. The backend now runs on **Node.js + Express** with the same
+> layers, endpoints, and rules; see [`backend/DDD/README.md`](../backend/DDD/README.md)
+> and [`backend/DDD/ARCHITECTURE.md`](../backend/DDD/ARCHITECTURE.md) for the
+> current file layout.
+
 > Primary focus: folder structure, the purpose of every backend file, important
 > classes/functions, call direction, and why each responsibility belongs in its
 > layer. This guide is designed to answer presentation questions without opening

@@ -1,14 +1,14 @@
 # TodoFlow DDD Backend
 
-A beginner-readable FastAPI backend with professional DDD boundaries. The same
-selected database stores both accounts and todos.
+A beginner-readable **Node.js + Express** backend with professional DDD
+boundaries. The same selected database stores both accounts and todos.
 
 The evidence, placement rules, and restructuring prompt are recorded in
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-For a complete file-by-file explanation, request flows, demo plan, limitations,
-and viva preparation, read
-[`BACKEND_PRESENTATION_GUIDE.md`](../../docs/BACKEND_PRESENTATION_GUIDE.md).
+For request flows, demo plan, limitations, and viva preparation, read
+[`BACKEND_PRESENTATION_GUIDE.md`](../../docs/BACKEND_PRESENTATION_GUIDE.md)
+(its file-by-file section still describes the earlier Python/FastAPI layout).
 
 Email reminder ka beginner-friendly complete flow:
 [`EMAIL_REMINDER_SERVICE_GUIDE.md`](../../docs/EMAIL_REMINDER_SERVICE_GUIDE.md).
@@ -20,78 +20,80 @@ GitHub login ka short Roman-Urdu complete flow:
 
 ```text
 backend/DDD/
-|-- main.py                    Beginner-compatible Uvicorn entrypoint
-|-- app/
-|   |-- main.py                Composition root and FastAPI app
-|   |-- config.py              Typed environment settings
-|   |-- logging.py             Bilingual request flow logs
+|-- server.js                  Entry point: load settings, start Express + scheduler
+|-- src/
+|   |-- app.js                 Composition root and Express app
+|   |-- config.js              Validated environment settings
+|   |-- logging.js             Bilingual request flow logs
 |   |-- domain/                Todo/auth/reminder rules and ports
-|   |-- application/           Auth, todo, and reminder use cases
+|   |-- application/           Auth, todo, and reminder use cases + DTOs
 |   |-- infrastructure/        Database/security/Resend implementations
-|   `-- presentation/          Thin routes, controllers, dependencies, schemas
+|   `-- presentation/          Thin routers, controllers, middleware, schemas
 |-- ARCHITECTURE.md            Research and layer placement contract
-|-- requirements.txt
+|-- package.json
 `-- .env.example
 ```
 
 Detailed adapter modules remain small and explicit:
 
 ```text
-app/infrastructure/
-|-- security.py
-|-- github_oauth.py
-|-- repository_factory.py
-|-- resend_email_sender.py
-|-- reminder_scheduler.py
+src/infrastructure/
+|-- security.js                PBKDF2 passwords, Google ID tokens, HS256 JWTs
+|-- githubOAuth.js
+|-- repositoryFactory.js
+|-- resendEmailSender.js
+|-- reminderScheduler.js
 |-- firestore/
-|   |-- auth_repository.py
-|   |-- todo_repository.py
-|   `-- todo_mapper.py
+|   |-- restClient.js
+|   |-- authRepository.js
+|   |-- todoRepository.js
+|   `-- todoMapper.js
 |-- mongodb/
-|   |-- auth_repository.py
-|   `-- todo_repository.py
+|   |-- authRepository.js
+|   `-- todoRepository.js
 `-- postgresql/
-    |-- auth_schema.py
-    |-- auth_repository.py
-    |-- todo_repository.py
-    `-- todo_schema.py
+    |-- schema.js
+    |-- authRepository.js
+    `-- todoRepository.js
 ```
 
-HTTP endpoints remain thin under `presentation/routers/`. Request mapping,
-service calls, and HTTP error translation live in focused
-`presentation/controllers/` modules.
+HTTP endpoints remain thin under `presentation/routers/`. Request validation
+(Zod), service calls, and HTTP error translation live in focused
+`presentation/controllers/` modules. The `currentUser` middleware verifies the
+Bearer token for every `/todos` route.
 
 ## Dependency direction
 
 ```text
 routers -> controllers -> application -> domain
 infrastructure -------------> domain
-app/main.py -> all outer layers for dependency wiring
+src/app.js -> all outer layers for dependency wiring
 ```
 
-- Domain contains no FastAPI, Pydantic, or database-driver imports.
+- Domain contains no Express, Zod, or database-driver imports.
 - Application coordinates workflows without HTTP or database queries.
 - Infrastructure implements repository contracts for external databases.
-- Presentation handles HTTP validation, dependencies, and status codes.
-- `app/main.py` is the API composition root that chooses concrete adapters.
-- Infrastructure `ReminderScheduler` runs beside the API in one background
-  thread and calls the application reminder use case.
+- Presentation handles HTTP validation, auth middleware, and status codes.
+- `src/app.js` is the API composition root that chooses concrete adapters.
+- Infrastructure `ReminderScheduler` runs beside the API on an interval timer
+  and calls the application reminder use case.
 
 ## Install
 
+Requires Node.js 20 or newer.
+
 ```powershell
 cd backend\DDD
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+npm install
 ```
 
-Copy `.env.example` to `.env` and set every listed variable. `Settings` contains
-types only—runtime values and safe local choices all come from `.env` or
-terminal environment overrides. Inactive database fields may retain safe
-local/sample values. Keep `AUTH_TOKEN_SECRET` private. Set `GOOGLE_CLIENT_ID`
-to the Web OAuth client ID also used by `frontend/.env`; a client secret is not
-used for this Google Identity Services flow.
+Copy `.env.example` to `.env` and set every listed variable. `src/config.js`
+contains no runtime defaults—values come from `.env` or terminal environment
+overrides, and a missing value stops startup with a clear message. Inactive
+database fields may retain safe local/sample values. Keep `AUTH_TOKEN_SECRET`
+private. Set `GOOGLE_CLIENT_ID` to the Web OAuth client ID also used by
+`frontend/.env`; a client secret is not used for this Google Identity Services
+flow.
 
 GitHub OAuth ke liye `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, aur
 `GITHUB_REDIRECT_URI` backend `.env` mein set karein. Frontend `.env` mein sirf
@@ -107,23 +109,23 @@ REMINDER_SCAN_INTERVAL_SECONDS=30
 REMINDER_BATCH_SIZE=50
 ```
 
-## Select a database
+## Run and select a database
 
 Stop the backend before switching, then run one option:
 
 ```powershell
 $env:DATABASE = "firestore"
-python -m uvicorn main:app --reload
+npm run dev
 
 $env:DATABASE = "mongodb"
-python -m uvicorn main:app --reload
+npm run dev
 
 $env:DATABASE = "postgresql"
-python -m uvicorn main:app --reload
+npm run dev
 ```
 
-The command remains simple because root `main.py` delegates to the professional
-`app.main` composition root.
+`npm run dev` uses `node --watch` to restart on file changes; `npm start` runs
+once. Terminal variables override `.env` values.
 
 ## Email reminders
 
@@ -131,19 +133,15 @@ The UI supports no reminder, 1 minute, 1 hour, 1 day, 3 days, or a custom time
 before the todo due date. Exact UTC reminder state is saved in the same selected
 database as the todo.
 
-Only one backend terminal is needed. FastAPI lifespan starts and stops the
-background scheduler automatically:
-
-```powershell
-python -m uvicorn main:app --reload
-```
+Only one backend terminal is needed. `server.js` starts the reminder scheduler
+after the HTTP server is listening and stops it on shutdown.
 
 The scheduler scans persistent reminders on an interval and sends through Resend.
 The selected database—not scheduler memory—is the reminder source of truth, so
 a restart does not lose reminders. After provider success the scheduler saves
 `reminder_sent_at`; a stable Resend idempotency key makes short retries safe.
-Completed or deleted todos are not emailed. This beginner setup should run one
-Uvicorn application process; production multi-worker deployment needs one
+Completed or deleted todos are not emailed. Scans never overlap. This beginner
+setup should run one Node process; a multi-instance deployment needs one
 dedicated scheduler or a distributed lock.
 
 ## Database-specific accounts
@@ -151,14 +149,16 @@ dedicated scheduler or a distributed lock.
 Firestore, MongoDB, and PostgreSQL accounts are independent. The same email may
 sign up in all three databases and receives a different UID in each database.
 A token issued for one database is rejected after switching to another.
-Tokens are standard three-part HS256 JWTs created and verified with PyJWT.
+Tokens are standard three-part HS256 JWTs created and verified with
+`jsonwebtoken`.
 
 Google login follows the same isolation rule. The backend verifies Google's ID
-token and stable `sub`, then finds or creates a local user only in the active
-database. Therefore the same Google account receives three different local UIDs
-when first used in Firestore, MongoDB, and PostgreSQL. An existing same-email
-password account in one database is linked only inside that database when
-Google is authoritative for the email (Gmail or Google Workspace).
+token (`google-auth-library`) and stable `sub`, then finds or creates a local
+user only in the active database. Therefore the same Google account receives
+three different local UIDs when first used in Firestore, MongoDB, and
+PostgreSQL. An existing same-email password account in one database is linked
+only inside that database when Google is authoritative for the email (Gmail or
+Google Workspace).
 
 GitHub login bhi same isolation rule follow karta hai. Backend OAuth code ko
 server-side exchange karke verified email aur stable numeric GitHub ID leta hai.
@@ -170,7 +170,16 @@ hai.
 - MongoDB accounts: `users` collection
 - PostgreSQL accounts: `users` table
 
-Passwords are stored as salted PBKDF2 hashes, never plain text.
+Passwords are stored as salted PBKDF2-SHA256 hashes, never plain text.
+
+### Compatibility with the earlier Python backend
+
+The Node.js backend reads and writes the same data shapes as the earlier
+FastAPI version: same tables/collections, same `salt:hash` password format
+(120,000 PBKDF2 iterations), same JWT claims, and the same environment
+variables. Existing accounts, todos, and unexpired sessions keep working.
+Only `BACKEND_RELOAD` is no longer used—choose `npm run dev` or `npm start`
+instead.
 
 ## Endpoints
 
@@ -186,24 +195,26 @@ Passwords are stored as salted PBKDF2 hashes, never plain text.
 | `PATCH` | `/todos/{id}/complete` | Complete todo |
 | `DELETE` | `/todos/{id}` | Delete todo |
 
+Errors always return JSON shaped as `{ "detail": "message" }`. Request
+validation failures return HTTP 422.
+
 ## URLs
 
 - API: <http://127.0.0.1:8000>
-- Swagger: <http://127.0.0.1:8000/docs>
-- ReDoc: <http://127.0.0.1:8000/redoc>
+- API exploration: the [Postman collections](../../postman/)
 
 ## Verify the backend
 
 ```powershell
-.\.venv\Scripts\python.exe -m compileall -q app main.py
-.\.venv\Scripts\python.exe -m pip check
+node --check server.js
+npm ls --depth=0
 ```
 
 ## Logs and comments
 
 Request logs still show Presentation, Auth, Application, and Infrastructure in
 English plus Roman Urdu. Public boundary functions use concise What/When/How
-docstrings so the reason and layer responsibility stay aligned with the code.
+comments so the reason and layer responsibility stay aligned with the code.
 
 For the complete frontend-to-database Google flow, read
 [`docs/GOOGLE_LOGIN_INTEGRATION_GUIDE.md`](../../docs/GOOGLE_LOGIN_INTEGRATION_GUIDE.md).

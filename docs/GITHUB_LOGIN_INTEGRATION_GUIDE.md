@@ -77,11 +77,11 @@ memory and is not persisted in browser storage.
 | `frontend/src/features/auth/githubOAuth.js` | Creates state, builds the redirect, and validates the callback |
 | `frontend/src/components/GitHubSignInButton.jsx` | Starts GitHub authorization |
 | `frontend/src/components/GitHubCallback.jsx` | Removes the code from the URL and calls the backend login thunk |
-| `presentation/routers/auth.py` | Exposes `POST /auth/github` |
-| `presentation/controllers/auth_controller.py` | Maps HTTP input to the application DTO and safe errors to 401 |
-| `application/auth_service.py` | Coordinates the GitHub login use case |
-| `domain/auth.py` | Defines identity, linking policy, and repository contract |
-| `infrastructure/github_oauth.py` | Exchanges the code and obtains a verified profile |
+| `presentation/routers/auth.js` | Exposes `POST /auth/github` |
+| `presentation/controllers/authController.js` | Maps HTTP input to the application DTO and safe errors to 401 |
+| `application/authService.js` | Coordinates the GitHub login use case |
+| `domain/auth.js` | Defines identity, linking policy, and repository contract |
+| `infrastructure/githubOAuth.js` | Exchanges the code and obtains a verified profile |
 | Database auth repositories | Find, link, or create the user in the selected database |
 
 `github_sub` stores GitHub's stable numeric user ID as a string. A username can
@@ -94,8 +94,7 @@ Restart both applications after changing `.env` files:
 ```powershell
 # Terminal 1
 cd backend\DDD
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn main:app --reload
+npm run dev
 
 # Terminal 2
 cd frontend

@@ -1,7 +1,7 @@
 # TodoFlow
 
-TodoFlow combines a React/Redux frontend with a FastAPI backend built using
-Domain-Driven Design (DDD). Follow this guide to run the main application on
+TodoFlow combines a React/Redux frontend with a Node.js + Express backend built
+using Domain-Driven Design (DDD). Follow this guide to run the main application on
 Windows with PowerShell.
 
 ## Internship experience and resume
@@ -14,8 +14,8 @@ paragraph ready to adapt for a resume.
 
 ```text
 backend/
-|-- DDD/        # Main FastAPI backend
-`-- MVC/        # Architecture comparison backend
+|-- DDD/        # Main Node.js + Express backend (DDD / Clean Architecture)
+`-- MVC/        # Node.js + Express architecture comparison backend (MVC)
 
 frontend/       # Main React + Redux Toolkit frontend
 ```
@@ -24,8 +24,7 @@ frontend/       # Main React + Redux Toolkit frontend
 
 Install these before continuing:
 
-- Python 3.10 or newer
-- Node.js 18 or newer
+- Node.js 20 or newer (the backends use Express 5 and ES modules)
 - At least one todo database: Firestore, MongoDB, or PostgreSQL
 - A Firebase project and service-account JSON file only when using Firestore
 - A Google Cloud Web OAuth client ID to show the optional Google login button
@@ -76,9 +75,7 @@ Open PowerShell in the repository root:
 
 ```powershell
 cd backend\DDD
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+npm install
 ```
 
 ### 4. Install the frontend
@@ -100,12 +97,13 @@ From the repository root:
 
 ```powershell
 cd backend\DDD
-.\.venv\Scripts\Activate.ps1
 
 # Choose firestore, mongodb, or postgresql.
 $env:DATABASE = "firestore"
-python -m uvicorn main:app --reload
+npm run dev
 ```
+
+`npm run dev` restarts the server when a file changes; `npm start` runs it once.
 
 To switch databases, stop the backend, change only `DATABASE`, and start it
 again. Connection settings can be kept in `backend/DDD/.env`:
@@ -113,22 +111,21 @@ again. Connection settings can be kept in `backend/DDD/.env`:
 ```powershell
 # MongoDB
 $env:DATABASE = "mongodb"
-python -m uvicorn main:app --reload
+npm run dev
 
 # PostgreSQL
 $env:DATABASE = "postgresql"
-python -m uvicorn main:app --reload
+npm run dev
 ```
 
 Copy `backend/DDD/.env.example` to `backend/DDD/.env` and add your MongoDB URI
 or PostgreSQL URL. The PostgreSQL table and MongoDB collection/index are created
 automatically.
 
-Backend URLs:
+Backend URL: <http://127.0.0.1:8000>
 
-- API: <http://127.0.0.1:8000>
-- Swagger documentation: <http://127.0.0.1:8000/docs>
-- ReDoc documentation: <http://127.0.0.1:8000/redoc>
+The Express backend has no built-in Swagger page; use the
+[Postman collections](postman/) to explore the API.
 
 ### Terminal 2 — frontend
 
@@ -163,9 +160,9 @@ npm run build
 
 ## Common problems
 
-### PowerShell blocks virtual-environment activation
+### PowerShell blocks `npm`
 
-Run this once in the current terminal, then activate the environment again:
+If PowerShell refuses to run `npm.ps1`, run this once in the current terminal:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
@@ -186,6 +183,7 @@ but each selected database creates and owns a different local UID/account.
 ## More documentation
 
 - [Detailed DDD backend guide](backend/DDD/README.md)
+- [MVC backend guide](backend/MVC/README.md)
 - [Google login integration — complete flow](docs/GOOGLE_LOGIN_INTEGRATION_GUIDE.md)
 - [Frontend architecture guide](frontend/README.md)
 - [Redux Toolkit guide](frontend/REDUX_TOOLKIT_GUIDE.md)

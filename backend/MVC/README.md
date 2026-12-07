@@ -1,14 +1,15 @@
 # TodoFlow MVC API
 
-This FastAPI service implements the TodoFlow backend with the traditional
-Model-View-Controller (MVC) pattern. It exists beside the DDD service to make
-the architectural trade-offs easy to compare using the same domain problem.
+This **Node.js + Express** service implements the TodoFlow backend with the
+traditional Model-View-Controller (MVC) pattern. It exists beside the DDD
+service to make the architectural trade-offs easy to compare using the same
+domain problem.
 
 ## Capabilities
 
 - Firebase user signup
 - Firestore-backed todo CRUD operations
-- FastAPI request validation and generated API documentation
+- Zod request validation with `{ "detail": "..." }` JSON errors
 - Automatic Firebase credential discovery
 - A compact codebase suitable for learning traditional MVC
 
@@ -18,11 +19,11 @@ the architectural trade-offs easy to compare using the same domain problem.
 HTTP request
     |
     v
-Controller       FastAPI routes and workflow coordination
+Controller       Express routes and workflow coordination
     |       \
     v        v
 Model          View
-Rules/data     Pydantic request and response schemas
+Rules/data     Zod request schemas and response shapes
     |
     v
 Database         Firebase Firestore connection
@@ -36,18 +37,18 @@ about persistence and orchestration. See the
 
 ```text
 backend/MVC/
-|-- main_mvc.py
-|-- requirements.txt
-`-- src_mvc/
-    |-- controllers/
-    |-- models/
-    |-- views/
-    `-- db/
+|-- server.js
+|-- package.json
+`-- src/
+    |-- controllers/   todoController.js, authController.js
+    |-- models/        todoModel.js, userModel.js
+    |-- views/         todoViews.js, authViews.js, httpError.js
+    `-- db/            firebase.js
 ```
 
 ## Requirements
 
-- Python 3.10+
+- Node.js 20 or newer
 - A Firebase project with Firestore enabled
 - `serviceAccountKey.json` in either `backend/MVC` or `backend/DDD`
 
@@ -60,26 +61,22 @@ From the repository root:
 
 ```powershell
 cd backend\MVC
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+npm install
 ```
 
 ## Running locally
 
 ```powershell
-python main_mvc.py
+npm run dev
 ```
 
-Service URLs:
+`npm run dev` restarts on file changes; `npm start` runs once.
 
-- API: <http://127.0.0.1:8001>
-- Swagger UI: <http://127.0.0.1:8001/docs>
-- ReDoc: <http://127.0.0.1:8001/redoc>
+Service URL: <http://127.0.0.1:8001>
 
 No Firebase environment variable is required for the repository's current
 folder layout. `FIREBASE_CREDENTIALS_PATH` remains available as an optional
-override for deployments.
+override for deployments, and `MVC_HOST` / `MVC_PORT` override the address.
 
 ## API endpoints
 
@@ -100,7 +97,7 @@ override for deployments.
 | Business rules | Model helpers | Domain entities/value objects |
 | Workflow | Controllers | Application use cases |
 | Persistence | Controller/database layer | Repository interfaces and adapters |
-| Dependency injection | Direct imports | Use cases connected in `main.py` |
+| Dependency injection | Direct imports | Services wired in `src/app.js` |
 | Test isolation | More infrastructure coupling | In-memory repository adapters |
 | Best fit | Small, straightforward services | Complex and evolving business domains |
 
@@ -109,8 +106,8 @@ override for deployments.
 - **Credential error:** confirm the JSON file exists in `backend/DDD` or
   `backend/MVC`.
 - **Firestore request fails:** confirm Firestore is enabled for the project.
-- **Port 8001 is busy:** change the port in `main_mvc.py` or run Uvicorn with an
-  explicit port.
+- **Port 8001 is busy:** set another port, for example
+  `$env:MVC_PORT = "8002"`, then run `npm run dev` again.
 
 ## Related documentation
 

@@ -1,0 +1,26 @@
+{
+  "name": "todoflow-ddd-api",
+  "version": "2.0.0",
+  "private": true,
+  "description": "TodoFlow backend built with DDD / Clean Architecture on Node.js and Express.",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.5.0",
+    "express": "^5.1.0",
+    "google-auth-library": "^9.15.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.17.0",
+    "pg": "^8.16.0",
+    "resend": "^4.6.0",
+    "zod": "^4.6.7"
+  }
+}

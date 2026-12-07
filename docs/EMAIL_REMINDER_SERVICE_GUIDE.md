@@ -11,22 +11,22 @@ A user may give a todo a due date and request an email reminder:
 - at a custom date and time before the due date.
 
 The selected database stores the complete reminder state. A background
-APScheduler job scans due reminders and sends branded email through Resend.
+interval timer job scans due reminders and sends branded email through Resend.
 
 ```text
 UI selection -> domain validation -> selected database
              -> background scan -> Resend -> mark as sent
 ```
 
-Only the backend terminal is required for the API and scheduler. APScheduler
-runs in a background thread inside the same application process.
+Only the backend terminal is required for the API and scheduler. An interval
+timer runs inside the same Node.js process as the API.
 
 ## 2. DDD placement
 
 ### Domain
 
-`app/domain/reminder.py` contains `ReminderOption` and `ReminderSettings`.
-These rules are independent of FastAPI, databases, APScheduler, and Resend:
+`src/domain/reminder.js` contains `ReminderOption` and `ReminderSettings`.
+These rules are independent of Express, databases, the scheduler, and Resend:
 
 - a reminder requires a due date;
 - the due date must be in the future;
@@ -35,16 +35,16 @@ These rules are independent of FastAPI, databases, APScheduler, and Resend:
 - a custom reminder must be before the due date;
 - a sent reminder cannot be marked as sent again.
 
-`app/domain/todo.py` owns todo state and `reminder_is_due()`. Completed todos
+`src/domain/todo.js` owns todo state and `reminderIsDue()`. Completed todos
 are never considered due for notification.
 
-`app/domain/notification.py` defines the provider-neutral `EmailMessage` value
+`src/domain/notification.js` defines the provider-neutral `EmailMessage` value
 and `EmailSender` port. The domain does not import the Resend SDK.
 
 ### Application
 
 `TodoService.create()` coordinates todo creation and asks domain factories to
-validate the reminder. `ReminderService.process_due()` coordinates one batch:
+validate the reminder. `ReminderService.processDue()` coordinates one batch:
 
 1. read due reminders from the repository;
 2. recheck the domain rule;
@@ -63,10 +63,10 @@ authenticated user's UID and email. The client cannot choose another owner.
 
 | File | Technical responsibility |
 |---|---|
-| `reminder_scheduler.py` | Starts, scans, and shuts down APScheduler |
-| `resend_email_sender.py` | Converts `EmailMessage` into a Resend request |
+| `reminderScheduler.js` | Starts, scans, and shuts down interval timer |
+| `resendEmailSender.js` | Converts `EmailMessage` into a Resend request |
 | Database todo repositories | Store reminder fields and query due reminders |
-| PostgreSQL `todo_schema.py` | Safely creates/migrates reminder columns and index |
+| PostgreSQL `schema.js` | Safely creates/migrates reminder columns and index |
 
 ## 3. Todo creation flow
 
@@ -134,33 +134,33 @@ reminder_option
 - MongoDB stores these fields in the todo document.
 - PostgreSQL stores them in typed `TIMESTAMPTZ`/`TEXT` columns and uses a
   partial index for incomplete, unsent reminders.
-- Firestore maps them to REST document fields through `todo_mapper.py`.
+- Firestore maps them to REST document fields through `todoMapper.js`.
 
 Because reminder state is persistent, restarting the API does not lose pending
 reminders.
 
 ## 6. Scheduler lifecycle
 
-FastAPI's lifespan starts `ReminderScheduler` after application wiring and
-shuts it down cleanly during reload or termination.
+`server.js` starts `ReminderScheduler` once the HTTP server is listening and
+shuts it down cleanly during restart or termination.
 
 ```text
-FastAPI startup
+server.js startup
  -> immediate recovery scan
- -> interval job starts
+ -> setInterval timer starts
  -> API continues serving requests in the same process
- -> each interval calls ReminderService.process_due()
+ -> each interval calls ReminderService.processDue()
 ```
 
 Important scheduler settings:
 
-- `max_instances=1` prevents overlapping scans;
-- `coalesce=True` combines missed intervals into one recovery run;
-- a misfire grace period tolerates short delays;
+- a `running` flag skips a tick while the previous scan is still working, so
+  scans never overlap;
+- a failed scan is logged and simply retried on the next tick;
 - an immediate startup scan recovers reminders that became due during downtime.
 
 This is an application-level scheduled job rather than an operating-system cron
-entry. Run one Uvicorn application process for the beginner/local setup. A
+entry. Run one Node.js application process for the beginner/local setup. A
 production multi-worker deployment requires one dedicated scheduler or a
 distributed lock so multiple processes do not scan the same reminders.
 
@@ -169,7 +169,7 @@ distributed lock so multiple processes do not scan the same reminders.
 ```text
 Scheduler interval fires
  -> ReminderService.process_due
- -> repository.get_due_reminders(now, limit)
+ -> repository.getDueReminders(now, limit)
  -> TodoItem.reminder_is_due(now)
  -> build EmailMessage
  -> ResendEmailSender.send
@@ -242,8 +242,7 @@ real recipients requires a verified sender domain in Resend.
 
 ```powershell
 cd backend\DDD
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn main:app --reload
+npm run dev
 ```
 
 1. Sign in to TodoFlow.
@@ -271,8 +270,8 @@ python -m uvicorn main:app --reload
 > The UI sends a due date and reminder choice. The presentation layer validates
 > the HTTP shape, the application layer coordinates creation, and the domain
 > calculates the UTC reminder time while enforcing all time rules. The active
-> database persists the reminder with the todo. FastAPI starts an APScheduler
-> background job in the same process. Each scan asks the application service
+> database persists the reminder with the todo. `server.js` starts an interval timer
+> in the same Node.js process. Each scan asks the application service
 > for due reminders, sends provider-neutral messages through the Resend adapter,
 > and persists `reminder_sent_at` only after success. The same workflow works
 > with Firestore, MongoDB, and PostgreSQL because only repository adapters vary.

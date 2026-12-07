@@ -34,7 +34,7 @@ afterward in `Authorization: Bearer <token>` for todo requests.
 4. The frontend sends { credential } to POST /auth/google.
 5. GoogleLoginRequest validates the HTTP shape.
 6. The controller creates GoogleLoginInput.
-7. AuthService calls AuthRepository.login_with_google.
+7. AuthService calls AuthRepository.loginWithGoogle.
 8. AuthSecurity verifies signature, audience, issuer, expiry, and email.
 9. The repository finds by google_sub, then falls back to verified email.
 10. The domain policy validates whether an existing account may be linked.
@@ -77,13 +77,13 @@ to the backend.
 
 | Layer/file | Responsibility |
 |---|---|
-| `presentation/schemas.py` | Validates `GoogleLoginRequest` |
-| `presentation/routers/auth.py` | Declares `POST /auth/google` |
-| `presentation/controllers/auth_controller.py` | Maps HTTP data and safe errors |
-| `application/dto.py` | Defines `GoogleLoginInput` |
-| `application/auth_service.py` | Coordinates the login use case |
-| `domain/auth.py` | Defines `GoogleIdentity` and `GoogleAccountPolicy` |
-| `infrastructure/security.py` | Performs official token verification |
+| `presentation/schemas.js` | Validates `GoogleLoginRequest` |
+| `presentation/routers/auth.js` | Declares `POST /auth/google` |
+| `presentation/controllers/authController.js` | Maps HTTP data and safe errors |
+| `application/dto.js` | Defines `GoogleLoginInput` |
+| `application/authService.js` | Coordinates the login use case |
+| `domain/auth.js` | Defines `GoogleIdentity` and `GoogleAccountPolicy` |
+| `infrastructure/security.js` | Performs official token verification |
 | Database auth repository | Finds, links, or creates the active-database user |
 
 ## 7. Stored user data
@@ -129,7 +129,7 @@ Stop the backend, select one database, and restart:
 
 ```powershell
 $env:DATABASE = "firestore"   # or mongodb / postgresql
-python -m uvicorn main:app --reload
+npm run dev
 ```
 
 Sign in with Google once in each database to demonstrate separate local users.
@@ -168,7 +168,7 @@ never print either token.
 ## 12. Presentation answer
 
 > Google Identity Services returns a signed ID token to the React frontend. The
-> FastAPI backend verifies its signature, audience, issuer, expiry, and email.
+> Express backend verifies its signature, audience, issuer, expiry, and email.
 > The selected repository then identifies the account using Google's stable
 > `sub`, applies the domain linking policy, and creates or links a local user in
 > Firestore, MongoDB, or PostgreSQL. Finally, the backend issues its own JWT

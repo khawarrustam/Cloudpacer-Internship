@@ -226,7 +226,7 @@ Server is running at: `http://127.0.0.1:8000`
 }
 ```
 
-✅ Pydantic validation catches titles shorter than 3 characters!
+✅ Zod validation catches titles shorter than 3 characters!
 
 ---
 
@@ -294,7 +294,7 @@ You should see:
 | Create HIGH/MEDIUM/LOW | Factory method + Value Objects work |
 | List All | Repository `get_all()` works |
 | Complete Todo | `mark_as_completed()` business logic works |
-| Title Too Short | Pydantic schema validation works |
+| Title Too Short | Zod schema validation works |
 | Missing Title | Required field validation works |
 | Not Found | `TodoNotFoundError` domain exception works |
 | Already Completed | `TaskAlreadyCompletedError` business rule works |

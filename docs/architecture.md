@@ -3,7 +3,7 @@
 This workspace contains one TodoFlow product implemented with two architectural
 styles:
 
-- `backend/DDD`: FastAPI with Domain-Driven Design and Onion boundaries;
+- `backend/DDD`: Express with Domain-Driven Design and Onion boundaries;
 - `backend/MVC`: the earlier Model-View-Controller implementation.
 
 Both implement todo workflows. The DDD backend additionally supports switching
@@ -52,12 +52,12 @@ The rule is:
 ```text
 presentation -> application -> domain
 infrastructure ----------------> domain
-app/main.py -> all outer layers for composition
+src/app.js -> all outer layers for composition
 ```
 
 Inner layers never import outer layers. Therefore:
 
-- Domain imports no FastAPI, Pydantic, database driver, Resend, or OAuth SDK.
+- Domain imports no Express, Zod, database driver, Resend, or OAuth SDK.
 - Application uses domain contracts without knowing the selected database.
 - Infrastructure implements ports using external technologies.
 - Presentation converts HTTP input/output and delegates use cases.
@@ -67,7 +67,7 @@ Inner layers never import outer layers. Therefore:
 
 ```text
 React sends POST /todos with Bearer JWT
- -> FastAPI validates CreateTodoRequest
+ -> Express validates CreateTodoRequest
  -> current_user verifies the JWT through AuthService
  -> todos router calls todo_controller.add_todo
  -> controller creates CreateTodoInput
@@ -92,26 +92,26 @@ No route contains SQL, MongoDB queries, or Firestore REST code.
 | Application Service | Coordinates one use case | `TodoService`, `AuthService`, `ReminderService` |
 | DTO | Data crossing an application boundary | `CreateTodoInput`, `AuthOutput` |
 | Adapter | Concrete implementation of a port | Firestore/MongoDB/PostgreSQL repositories |
-| Composition Root | Creates and wires concrete dependencies | `app/main.py` |
+| Composition Root | Creates and wires concrete dependencies | `src/app.js` |
 
 ## 5. Domain layer
 
-Location: `backend/DDD/app/domain/`
+Location: `backend/DDD/src/domain/`
 
-### `todo.py`
+### `todo.js`
 
 - `TaskTitle` normalizes and validates title length.
 - `Priority` restricts accepted priorities.
 - `TodoItem.create()` creates valid initial state.
 - `TodoItem.complete()` enforces one-time completion.
-- `TodoItem.reminder_is_due()` protects reminder eligibility.
+- `TodoItem.reminderIsDue()` protects reminder eligibility.
 - `TodoRepository` defines persistence operations without implementation.
 
 Once a `TaskTitle` exists, callers know it is valid. Once `TodoItem.complete()`
 succeeds, the entity itself guarantees the completion invariant rather than
 relying on every controller to remember the rule.
 
-### `auth.py`
+### `auth.js`
 
 - `EmailAddress`, `DisplayName`, and `PasswordPolicy` validate account values.
 - `GoogleIdentity` and `GitHubIdentity` represent verified provider data.
@@ -122,7 +122,7 @@ relying on every controller to remember the rule.
 Hashing, token verification, and OAuth HTTP calls are not domain rules, so they
 remain in Infrastructure.
 
-### `reminder.py` and `notification.py`
+### `reminder.js` and `notification.js`
 
 - `ReminderSettings` validates and calculates schedules.
 - `EmailMessage` is provider-independent notification content.
@@ -130,7 +130,7 @@ remain in Infrastructure.
 
 ## 6. Application layer
 
-Location: `backend/DDD/app/application/`
+Location: `backend/DDD/src/application/`
 
 Application services define workflow order but do not contain HTTP responses or
 database queries.
@@ -138,7 +138,7 @@ database queries.
 - `AuthService`: signup, password login, Google login, GitHub login, JWT check.
 - `TodoService`: create, list, complete, and delete owner-scoped todos.
 - `ReminderService`: find a due batch, send email, and persist success.
-- `dto.py`: immutable inputs/outputs shared with Presentation.
+- `dto.js`: immutable inputs/outputs shared with Presentation.
 
 Example:
 
@@ -155,22 +155,22 @@ MongoDB, or Firestore REST.
 
 ## 7. Infrastructure layer
 
-Location: `backend/DDD/app/infrastructure/`
+Location: `backend/DDD/src/infrastructure/`
 
 ### Shared adapters
 
 | File | Responsibility |
 |---|---|
-| `security.py` | PBKDF2 password hashes, Google token verification, DB-bound JWTs |
-| `github_oauth.py` | GitHub code exchange and verified profile retrieval |
-| `repository_factory.py` | Builds a matching auth/todo repository pair |
-| `resend_email_sender.py` | Implements `EmailSender` with Resend |
-| `reminder_scheduler.py` | Runs APScheduler beside FastAPI |
+| `security.js` | PBKDF2 password hashes, Google token verification, DB-bound JWTs |
+| `githubOAuth.js` | GitHub code exchange and verified profile retrieval |
+| `repositoryFactory.js` | Builds a matching auth/todo repository pair |
+| `resendEmailSender.js` | Implements `EmailSender` with Resend |
+| `reminderScheduler.js` | Runs interval timer beside Express |
 
 ### Persistence adapters
 
 - Firestore repositories use an authorized REST session and explicit mappers.
-- MongoDB repositories use PyMongo collections and unique/owner indexes.
+- MongoDB repositories use MongoDB Node driver collections and unique/owner indexes.
 - PostgreSQL repositories use Psycopg parameterized SQL and focused schema
   modules for safe table creation/migration.
 
@@ -183,10 +183,10 @@ switch.
 
 ## 8. Presentation layer
 
-Location: `backend/DDD/app/presentation/`
+Location: `backend/DDD/src/presentation/`
 
-- `schemas.py` defines Pydantic HTTP request/response models.
-- `dependencies.py` injects services and verifies Bearer tokens.
+- `schemas.js` defines Zod HTTP request/response models.
+- `middleware/currentUser.js` injects services and verifies Bearer tokens.
 - controllers map schemas to application DTOs and translate safe exceptions.
 - routers declare URLs, HTTP methods, response models, and dependencies.
 
@@ -202,21 +202,21 @@ infrastructure: technical implementation
 
 ## 9. Composition root and startup
 
-Root `backend/DDD/main.py` is a beginner-compatible Uvicorn entrypoint.
-`backend/DDD/app/main.py` is the real composition root.
+Root `backend/DDD/server.js` is the Node.js entry point.
+`backend/DDD/src/app.js` is the real composition root.
 
 Startup sequence:
 
 ```text
-1. Load typed Settings from .env/environment.
-2. Create FastAPI and middleware.
-3. repository_factory reads DATABASE.
+1. Load validated settings from .env/environment.
+2. Create Express and middleware.
+3. repositoryFactory reads DATABASE.
 4. Build matching auth and todo repositories.
 5. Inject them into AuthService and TodoService.
 6. Build ReminderService, Resend adapter, and scheduler.
-7. Store services in app.state for dependencies.
-8. Include auth and todo routers.
-9. FastAPI lifespan starts the reminder scheduler.
+7. Inject services into the auth and todo routers.
+8. Mount the routers and the error handler.
+9. `server.js` starts the reminder scheduler.
 ```
 
 Centralized wiring makes object ownership and database selection explicit.
@@ -269,7 +269,7 @@ separate local UIDs across the three databases.
 
 ```text
 Todo reminder state in selected DB
- -> APScheduler interval
+ -> interval timer
  -> ReminderService
  -> EmailSender port
  -> Resend adapter
@@ -277,7 +277,7 @@ Todo reminder state in selected DB
 ```
 
 Persistent state enables restart recovery. A stable idempotency key protects
-short provider retries. Local development should use one Uvicorn process;
+short provider retries. Local development should use one Node.js process;
 multi-process production requires one scheduler leader or distributed lock.
 
 ## 14. Choosing an architecture
@@ -298,19 +298,19 @@ DDD backend:
 
 ```powershell
 cd backend\DDD
-.\.venv\Scripts\Activate.ps1
 $env:DATABASE = "postgresql"  # firestore, mongodb, or postgresql
-python -m uvicorn main:app --reload
+npm run dev
 ```
 
 MVC backend:
 
 ```powershell
 cd backend\MVC
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn main:app --reload --port 8001
+npm run dev
 ```
 
-DDD Swagger: `http://127.0.0.1:8000/docs`
+DDD API: `http://127.0.0.1:8000`
 
-MVC Swagger: `http://127.0.0.1:8001/docs`
+MVC API: `http://127.0.0.1:8001`
+
+Use the Postman collections in `postman/` to explore both APIs.

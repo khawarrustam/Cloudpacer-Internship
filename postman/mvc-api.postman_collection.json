@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "todo-mvc-api-collection",
 		"name": "Todo MVC Architecture API",
-		"description": "Traditional MVC Architecture Todo API with FastAPI & Firebase.\n\nBase URL: http://127.0.0.1:8001\nRun: cd backend/MVC && python main_mvc.py\n\n## Auth Flow\n1. Run **Signup** → token is auto-saved to `auth_token` variable\n2. All protected requests will automatically use the saved token",
+		"description": "TodoFlow MVC API (Node.js + Express + PostgreSQL/Sequelize). Run \"Signup - New User\" first: it creates a fresh account and saves auth_token, which the collection sends as a Bearer token on all todo requests.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"variable": [
@@ -20,7 +20,13 @@
 			"key": "auth_token",
 			"value": "",
 			"type": "string",
-			"description": "Firebase JWT token — auto-saved after Signup"
+			"description": "JWT from MVC signup/login (auto-saved). Sent as Bearer token on every todo request."
+		},
+		{
+			"key": "test_email",
+			"value": "",
+			"type": "string",
+			"description": "Fresh email per run, set by Signup - New User"
 		}
 	],
 	"item": [
@@ -30,6 +36,16 @@
 				{
 					"name": "Signup — New User",
 					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"// A fresh email every run, so 'new user' never collides with an old account.",
+									"pm.collectionVariables.set('test_email', 'testuser+' + Date.now() + '@example.com');"
+								]
+							}
+						},
 						{
 							"listen": "test",
 							"script": {
@@ -61,21 +77,84 @@
 					"request": {
 						"method": "POST",
 						"header": [
-							{ "key": "Content-Type", "value": "application/json" }
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"email\": \"testuser@example.com\",\n    \"password\": \"secret123\",\n    \"display_name\": \"Test User\"\n}",
+							"raw": "{\n    \"email\": \"{{test_email}}\",\n    \"password\": \"secret123\",\n    \"display_name\": \"Test User\"\n}",
 							"options": {
-								"raw": { "language": "json" }
+								"raw": {
+									"language": "json"
+								}
 							}
 						},
 						"url": {
 							"raw": "{{base_url}}/auth/signup",
-							"host": ["{{base_url}}"],
-							"path": ["auth", "signup"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"auth",
+								"signup"
+							]
 						},
-						"description": "Register a new user in Firebase Auth. The returned JWT token is **automatically saved** to the `auth_token` collection variable for use in protected routes."
+						"description": "Register a new user in PostgreSQL (users table). The returned JWT token is **automatically saved** to the `auth_token` collection variable for use in protected routes.",
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Login — Existing User",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+									"var json = pm.response.json();",
+									"pm.test('Response has token', function () { pm.expect(json).to.have.property('token'); });",
+									"if (json.token) { pm.collectionVariables.set('auth_token', json.token); }"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"email\": \"{{test_email}}\",\n    \"password\": \"secret123\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/auth/login",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"auth",
+								"login"
+							]
+						},
+						"description": "Log in with the account created by Signup. Saves a new auth_token.",
+						"auth": {
+							"type": "noauth"
+						}
 					},
 					"response": []
 				},
@@ -102,21 +181,34 @@
 					"request": {
 						"method": "POST",
 						"header": [
-							{ "key": "Content-Type", "value": "application/json" }
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"email\": \"testuser@example.com\",\n    \"password\": \"secret123\",\n    \"display_name\": \"Test User\"\n}",
+							"raw": "{\n    \"email\": \"{{test_email}}\",\n    \"password\": \"secret123\",\n    \"display_name\": \"Test User\"\n}",
 							"options": {
-								"raw": { "language": "json" }
+								"raw": {
+									"language": "json"
+								}
 							}
 						},
 						"url": {
 							"raw": "{{base_url}}/auth/signup",
-							"host": ["{{base_url}}"],
-							"path": ["auth", "signup"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"auth",
+								"signup"
+							]
 						},
-						"description": "Try to register with an email that already exists — should return 400."
+						"description": "Try to register with an email that already exists — should return 400.",
+						"auth": {
+							"type": "noauth"
+						}
 					},
 					"response": []
 				},
@@ -143,26 +235,39 @@
 					"request": {
 						"method": "POST",
 						"header": [
-							{ "key": "Content-Type", "value": "application/json" }
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"email\": \"testuser@example.com\",\n    \"password\": \"123\",\n    \"display_name\": \"Test User\"\n}",
+							"raw": "{\n    \"email\": \"{{test_email}}\",\n    \"password\": \"123\",\n    \"display_name\": \"Test User\"\n}",
 							"options": {
-								"raw": { "language": "json" }
+								"raw": {
+									"language": "json"
+								}
 							}
 						},
 						"url": {
 							"raw": "{{base_url}}/auth/signup",
-							"host": ["{{base_url}}"],
-							"path": ["auth", "signup"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"auth",
+								"signup"
+							]
 						},
-						"description": "Password is only 3 characters — min_length=6 validation should fail with 422."
+						"description": "Password is only 3 characters — min_length=6 validation should fail with 422.",
+						"auth": {
+							"type": "noauth"
+						}
 					},
 					"response": []
 				}
 			],
-			"description": "Firebase Authentication endpoints. Run **Signup** first — the token is auto-saved for you."
+			"description": "Auth endpoints (users in PostgreSQL). Run **Signup** first; the JWT is auto-saved and sent on every todo request."
 		},
 		{
 			"name": "📋 Todos",
@@ -174,8 +279,15 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/",
-							"host": ["{{base_url}}"],
-							"path": [""]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								""
+							]
+						},
+						"auth": {
+							"type": "noauth"
 						}
 					},
 					"response": []
@@ -196,18 +308,29 @@
 					],
 					"request": {
 						"method": "POST",
-						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"title\": \"Learn MVC Architecture\",\n    \"priority\": \"HIGH\"\n}",
 							"options": {
-								"raw": { "language": "json" }
+								"raw": {
+									"language": "json"
+								}
 							}
 						},
 						"url": {
 							"raw": "{{base_url}}/todos",
-							"host": ["{{base_url}}"],
-							"path": ["todos"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos"
+							]
 						}
 					},
 					"response": []
@@ -219,8 +342,12 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/todos",
-							"host": ["{{base_url}}"],
-							"path": ["todos"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos"
+							]
 						}
 					},
 					"response": []
@@ -232,8 +359,13 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/todos/{{todo_id}}",
-							"host": ["{{base_url}}"],
-							"path": ["todos", "{{todo_id}}"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos",
+								"{{todo_id}}"
+							]
 						}
 					},
 					"response": []
@@ -245,8 +377,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/todos/{{todo_id}}/complete",
-							"host": ["{{base_url}}"],
-							"path": ["todos", "{{todo_id}}", "complete"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos",
+								"{{todo_id}}",
+								"complete"
+							]
 						}
 					},
 					"response": []
@@ -258,8 +396,13 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/todos/{{todo_id}}",
-							"host": ["{{base_url}}"],
-							"path": ["todos", "{{todo_id}}"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos",
+								"{{todo_id}}"
+							]
 						}
 					},
 					"response": []
@@ -273,18 +416,29 @@
 					"name": "Error — Title Too Short",
 					"request": {
 						"method": "POST",
-						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"title\": \"AB\",\n    \"priority\": \"HIGH\"\n}",
 							"options": {
-								"raw": { "language": "json" }
+								"raw": {
+									"language": "json"
+								}
 							}
 						},
 						"url": {
 							"raw": "{{base_url}}/todos",
-							"host": ["{{base_url}}"],
-							"path": ["todos"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos"
+							]
 						}
 					},
 					"response": []
@@ -296,8 +450,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/todos/non-existent-id/complete",
-							"host": ["{{base_url}}"],
-							"path": ["todos", "non-existent-id", "complete"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos",
+								"non-existent-id",
+								"complete"
+							]
 						}
 					},
 					"response": []
@@ -309,13 +469,62 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/todos/{{todo_id}}/complete",
-							"host": ["{{base_url}}"],
-							"path": ["todos", "{{todo_id}}", "complete"]
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos",
+								"{{todo_id}}",
+								"complete"
+							]
 						}
 					},
 					"response": []
+				},
+				{
+					"name": "Error — No Token (401)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/todos",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"todos"
+							]
+						},
+						"auth": {
+							"type": "noauth"
+						},
+						"description": "Todo routes need a Bearer token; without one the API returns 401 Not authenticated."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Status is 401', function () { pm.response.to.have.status(401); });",
+									"pm.test('Detail says Not authenticated', function () { pm.expect(pm.response.json().detail).to.eql('Not authenticated'); });"
+								]
+							}
+						}
+					]
 				}
 			]
 		}
-	]
+	],
+	"auth": {
+		"type": "bearer",
+		"bearer": [
+			{
+				"key": "token",
+				"value": "{{auth_token}}",
+				"type": "string"
+			}
+		]
+	}
 }

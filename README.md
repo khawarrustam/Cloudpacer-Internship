@@ -1,8 +1,10 @@
 # TodoFlow
 
-TodoFlow combines a React/Redux frontend with a Node.js + Express backend built
-using Domain-Driven Design (DDD). Follow this guide to run the main application on
-Windows with PowerShell.
+TodoFlow combines a React/Redux frontend with a **Node.js + Express MVC
+backend** that stores users and todos in **PostgreSQL** through the
+**Sequelize ORM**. A second backend, built with Domain-Driven Design (DDD), is
+kept for architecture comparison. Follow this guide to run the main application
+on Windows with PowerShell.
 
 ## Internship experience and resume
 
@@ -14,143 +16,117 @@ paragraph ready to adapt for a resume.
 
 ```text
 backend/
-|-- DDD/        # Main Node.js + Express backend (DDD / Clean Architecture)
-`-- MVC/        # Node.js + Express architecture comparison backend (MVC)
+|-- MVC/        # Main backend: Express MVC + PostgreSQL (Sequelize), port 8001
+`-- DDD/        # Comparison backend: Express DDD, PostgreSQL/MongoDB/Firestore, port 8000
 
-frontend/       # Main React + Redux Toolkit frontend
+frontend/       # React + Redux Toolkit frontend (uses the MVC backend)
 ```
 
 ## Requirements
 
-Install these before continuing:
-
 - Node.js 20 or newer (the backends use Express 5 and ES modules)
-- At least one todo database: Firestore, MongoDB, or PostgreSQL
-- A Firebase project and service-account JSON file only when using Firestore
-- A Google Cloud Web OAuth client ID to show the optional Google login button
-
-The DDD backend stores both users and todos in the selected database. Firestore,
-MongoDB, and PostgreSQL accounts are separate from each other.
+- PostgreSQL
+- Optional: a Google Cloud Web OAuth client ID (Google login button)
+- Optional: a GitHub OAuth App (GitHub login button)
+- Optional: a Resend API key (email reminders)
 
 ## First-time setup
 
-### 1. Prepare your database
+### 1. Install and configure the MVC backend
 
-For Firestore, download a Firebase service-account JSON file and save it as
-`backend/DDD/serviceAccountKey.json`. Firebase Authentication does not need to
-be enabled because Firestore itself stores the selected database's accounts.
+```powershell
+cd backend\MVC
+npm install
+Copy-Item .env.example .env
+```
 
-`serviceAccountKey.json` is excluded by `.gitignore`; never commit it.
-For MongoDB or PostgreSQL, use the connection values in `backend/DDD/.env`.
+Edit `backend/MVC/.env` and set at least:
 
-### 2. Configure Google login
+```env
+MVC_DATABASE_URL=postgresql://postgres:your-password@localhost:5432/todoflow_mvc
+AUTH_TOKEN_SECRET=a-long-random-secret
+```
 
-Google login uses **Google Identity Services**, not Firebase Authentication.
+Create the database and its tables:
+
+```powershell
+npm run db:create
+npm run db:migrate
+```
+
+### 2. Configure Google login (optional)
+
+Google login uses **Google Identity Services**.
 
 1. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview)
    and select/create a project.
 2. Complete **Branding** with an app name and support email.
-3. In **Audience**, choose the audience for the app. During development you can
-   keep the app in testing and add your Google account as a test user if needed.
+3. In **Audience**, keep the app in testing and add your Google account as a test user if needed.
 4. Open **Clients**, create an OAuth client, and select **Web application**.
 5. Add these **Authorized JavaScript origins**:
    - `http://localhost:5173`
    - `http://127.0.0.1:5173`
-6. Copy the generated client ID into both files:
+6. Copy the client ID into both files:
 
 ```env
-# backend/DDD/.env
+# backend/MVC/.env
 GOOGLE_CLIENT_ID=your-id.apps.googleusercontent.com
 
 # frontend/.env
 VITE_GOOGLE_CLIENT_ID=your-id.apps.googleusercontent.com
 ```
 
-Use the exact same client ID in both places and restart both servers. This
-popup/callback flow does not need a client secret or authorized redirect URI.
+GitHub login needs `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
+`GITHUB_REDIRECT_URI` in `backend/MVC/.env`, and the public
+`VITE_GITHUB_CLIENT_ID` and `VITE_GITHUB_REDIRECT_URI` in `frontend/.env`.
 
-### 3. Install the DDD backend
-
-Open PowerShell in the repository root:
-
-```powershell
-cd backend\DDD
-npm install
-```
-
-### 4. Install the frontend
-
-Open another PowerShell window in the repository root:
+### 3. Install the frontend
 
 ```powershell
 cd frontend
 npm ci
+Copy-Item .env.example .env
+```
+
+`frontend/.env` already points to the MVC backend:
+
+```env
+VITE_API_URL=http://127.0.0.1:8001
 ```
 
 ## Run the application
 
 Keep two PowerShell terminals open.
 
-### Terminal 1 — DDD backend
-
-From the repository root:
+### Terminal 1: MVC backend
 
 ```powershell
-cd backend\DDD
-
-# Choose firestore, mongodb, or postgresql.
-$env:DATABASE = "firestore"
+cd backend\MVC
 npm run dev
 ```
 
-`npm run dev` restarts the server when a file changes; `npm start` runs it once.
+API: <http://127.0.0.1:8001>. `npm run dev` restarts on file changes; `npm start`
+runs once. Use the [Postman collections](postman/) to explore the API.
 
-To switch databases, stop the backend, change only `DATABASE`, and start it
-again. Connection settings can be kept in `backend/DDD/.env`:
-
-```powershell
-# MongoDB
-$env:DATABASE = "mongodb"
-npm run dev
-
-# PostgreSQL
-$env:DATABASE = "postgresql"
-npm run dev
-```
-
-Copy `backend/DDD/.env.example` to `backend/DDD/.env` and add your MongoDB URI
-or PostgreSQL URL. The PostgreSQL table and MongoDB collection/index are created
-automatically.
-
-Backend URL: <http://127.0.0.1:8000>
-
-The Express backend has no built-in Swagger page; use the
-[Postman collections](postman/) to explore the API.
-
-### Terminal 2 — frontend
-
-From the repository root:
+### Terminal 2: frontend
 
 ```powershell
 cd frontend
 npm run dev
 ```
 
-Open <http://localhost:5173> in the browser.
+Open <http://127.0.0.1:5173> in the browser.
 
-The frontend uses `http://127.0.0.1:8000` by default. If the backend runs on a
-different URL, create `frontend/.env`:
+## Optional: run the DDD backend instead
 
-```env
-VITE_API_URL=http://127.0.0.1:8000
-VITE_GOOGLE_CLIENT_ID=your-id.apps.googleusercontent.com
-```
-
-Restart `npm run dev` after changing `.env`.
+The DDD backend offers the same API on port 8000 with PostgreSQL, MongoDB or
+Firestore. To use it, run it from `backend\DDD` (see its
+[README](backend/DDD/README.md)) and set `VITE_API_URL=http://127.0.0.1:8000`
+in `frontend/.env`. Accounts are separate in each backend and database.
 
 ## Verify the projects
 
-Open the backend health check at <http://127.0.0.1:8000> and create a
+Open the backend health check at <http://127.0.0.1:8001> and create a
 production frontend build:
 
 ```powershell
@@ -168,24 +144,29 @@ If PowerShell refuses to run `npm.ps1`, run this once in the current terminal:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
+### The backend does not start
+
+- `Missing required setting: ...`: add it to `backend/MVC/.env`.
+- `Table "users" not found`: run `npm run db:migrate` in `backend\MVC`.
+
 ### The frontend cannot connect
 
-Confirm that the backend terminal is running on `http://127.0.0.1:8000` and
-that `VITE_API_URL` is correct.
+Confirm the backend terminal shows `Todo MVC API running at http://127.0.0.1:8001`,
+that `VITE_API_URL` in `frontend/.env` matches, and restart `npm run dev` after
+changing `.env`.
 
-### Signup or login fails
+### Signup or login fails after switching backends
 
-Confirm which `DATABASE` is active. An account created in Firestore must sign up
-again in MongoDB or PostgreSQL because each database has separate users.
-The same rule applies to Google login: the Google identity is verified once,
-but each selected database creates and owns a different local UID/account.
+The MVC and DDD backends have separate users. An account created in one must
+sign up again in the other.
 
 ## More documentation
 
-- [Detailed DDD backend guide](backend/DDD/README.md)
 - [MVC backend guide](backend/MVC/README.md)
-- [Google login integration — complete flow](docs/GOOGLE_LOGIN_INTEGRATION_GUIDE.md)
+- [DDD backend guide](backend/DDD/README.md)
+- [Google login integration: complete flow](docs/GOOGLE_LOGIN_INTEGRATION_GUIDE.md)
 - [Frontend architecture guide](frontend/README.md)
 - [Redux Toolkit guide](frontend/REDUX_TOOLKIT_GUIDE.md)
 - [DDD vs MVC comparison](docs/architecture.md)
 - [Postman testing guide](docs/api-testing.md)
+- [Interview study guide](STUDY_README.md)

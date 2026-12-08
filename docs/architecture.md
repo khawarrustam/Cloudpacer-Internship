@@ -4,7 +4,8 @@ This workspace contains one TodoFlow product implemented with two architectural
 styles:
 
 - `backend/DDD`: Express with Domain-Driven Design and Onion boundaries;
-- `backend/MVC`: the earlier Model-View-Controller implementation.
+- `backend/MVC`: the main Model-View-Controller implementation (PostgreSQL + Sequelize),
+  used by the React frontend.
 
 Both implement todo workflows. The DDD backend additionally supports switching
 authentication and todo persistence together among Firestore, MongoDB, and
@@ -230,7 +231,7 @@ authentication, and database operations.
 | Concern | DDD/Onion backend | Traditional MVC backend |
 |---|---|---|
 | Business rules | Protected in domain values/entities | Often helper/controller checks |
-| Database access | Repository adapters behind ports | Controller/model tied to Firestore |
+| Database access | Repository adapters behind ports | Controllers call Sequelize models (PostgreSQL) directly |
 | Workflow | Application services | Controller |
 | HTTP mapping | Thin routers/controllers | Controller |
 | Database switching | Replace factory-selected adapter | Rewrite concrete persistence calls |

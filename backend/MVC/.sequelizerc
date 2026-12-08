@@ -1,0 +1,12 @@
+// Tells sequelize-cli where its config and migrations live.
+// Files are .cjs because package.json has "type": "module" and sequelize-cli
+// loads them with require().
+//   sequelize.config.cjs  -> database connection for the CLI (reads .env)
+//   migrations/           -> files that create and change the tables
+// (The app's own runtime connection is src/db/sequelize.js.)
+const path = require('path');
+
+module.exports = {
+  config: path.resolve(__dirname, 'sequelize.config.cjs'),
+  'migrations-path': path.resolve(__dirname, 'migrations'),
+};

@@ -30,12 +30,12 @@ weak areas, trick questions, backend concepts) and is the second step.
    * Branch `feature/node-express-backend` (this branch): the same backend rewritten in
      **Node.js + Express**, committed on 2026-12-08 as a learning branch.
 2. The Node version is new. Before the interview, read every file in `backend/MVC` first
-   (it is small: 9 source files), then `backend/DDD/src`, until you can explain them without notes. If asked, say: "I first built it in FastAPI,
+   (start with `server.js`, `src/controllers/` and `src/models/`), then `backend/DDD/src`, until you can explain them without notes. If asked, say: "I first built it in FastAPI,
    then rewrote the backend in Express to learn Node, keeping the same API."
 3. **DO NOT CLAIM** years of Node.js production experience. Claim what is true: you designed
    the architecture, the API, the database model and the frontend, and you ported the backend
    to Express.
-4. Secrets: `backend/DDD/.env`, `frontend/.env` and `backend/DDD/serviceAccountKey.json`
+4. Secrets: `backend/MVC/.env`, `backend/DDD/.env`, `frontend/.env` and `backend/DDD/serviceAccountKey.json`
    exist on your computer. They are ignored by `.gitignore` and `git log` shows they were
    never committed. Keep it that way. If one ever leaks, rotate it.
 
@@ -51,13 +51,13 @@ weak areas, trick questions, backend concepts) and is the second step.
 
 * A1. What the MVC backend is, and honest facts
 * A2. Folder structure, run, and test with Postman
-* A3. Request flow: Postman click to Firestore and back
+* A3. Request flow: React click to PostgreSQL and back
 * A4. File by file walkthrough (Model, View, Controller, Database)
 * A5. My MVC pitch and STAR stories
 * A6. Node.js and Express in my MVC code
 * A7. REST API design of the MVC API
 * A8. OOP and SOLID in the MVC code (with refactor)
-* A9. Database: Firestore today, PostgreSQL + Sequelize version
+* A9. Database: PostgreSQL + Sequelize (real code and real SQL)
 * A10. Honest MVC code review
 * A11. 25 MVC interview questions
 * A12. MVC practice tasks and JD gap upgrades inside MVC
@@ -89,43 +89,49 @@ weak areas, trick questions, backend concepts) and is the second step.
 
 ## A1. What the MVC backend is, and honest facts
 
-`backend/MVC` is a **Node.js + Express 5** REST API for todos, built with the classic
-**Model, View, Controller** pattern. It stores todos in **Firebase Firestore** and creates
-users in **Firebase Authentication**, both through the **Firebase Admin SDK**
-(`firebase-admin`). It runs on **port 8001**.
+`backend/MVC` is the **main backend** of TodoFlow: a **Node.js + Express 5** REST API built
+with the classic **Model, View, Controller** pattern. It stores users and todos in
+**PostgreSQL** through the **Sequelize ORM**, issues its own **JWT** login tokens, supports
+**Google** and **GitHub** login, and sends **email reminders** through **Resend**. It runs on
+**port 8001**, and the React frontend uses it (`VITE_API_URL=http://127.0.0.1:8001`).
 
 | Part | Meaning in my MVC code | Files |
 |---|---|---|
-| **Model** | Data shape + business rules (title 3 to 120, priority, complete once) and Firebase user creation | `backend/MVC/src/models/todoModel.js`, `backend/MVC/src/models/userModel.js` |
-| **View** | For a REST API, the "view" is the JSON contract: Zod request schemas and response shapers | `backend/MVC/src/views/todoViews.js`, `backend/MVC/src/views/authViews.js`, `backend/MVC/src/views/httpError.js` |
-| **Controller** | Express routes that validate, call the model, talk to Firestore, and send JSON | `backend/MVC/src/controllers/todoController.js`, `backend/MVC/src/controllers/authController.js` |
-| **Database** | Firestore connection lifecycle | `backend/MVC/src/db/firebase.js` |
-| **Entry point** | Creates Express, mounts routers, error handler, starts server | `backend/MVC/server.js` |
+| **Model** | Table shapes (Sequelize) and business rules | `backend/MVC/src/models/User.js`, `backend/MVC/src/models/Todo.js`, `backend/MVC/src/models/todoModel.js`, `backend/MVC/src/models/userModel.js` |
+| **View** | The JSON contract: Zod request schemas and response shapers | `backend/MVC/src/views/todoViews.js`, `backend/MVC/src/views/authViews.js`, `backend/MVC/src/views/httpError.js` |
+| **Controller** | Express routes: validate, call the model, query the database, respond | `backend/MVC/src/controllers/todoController.js`, `backend/MVC/src/controllers/authController.js` |
+| **Middleware** | Bearer token check that sets `req.user` | `backend/MVC/src/middleware/requireAuth.js` |
+| **Helpers** | Password hashing + JWT, Google/GitHub verification, reminder email | `backend/MVC/src/helpers/security.js`, `backend/MVC/src/helpers/oauth.js`, `backend/MVC/src/helpers/reminderEmail.js` |
+| **Job** | Background reminder scan | `backend/MVC/src/jobs/reminderJob.js` |
+| **Database** | Runtime connection pool, and migrations that build the tables | `backend/MVC/src/db/sequelize.js`, `backend/MVC/migrations/`, `backend/MVC/sequelize.config.cjs` |
+| **Entry point** | Express app, middleware, routers, error handler, startup | `backend/MVC/server.js` |
 
-> **Roman Urdu Tip:** MVC ki har file ka kaam aik line mein yaad karo: `server.js` jorta hai, controller sambhalta hai, model rules rakhta hai, view JSON ki shakal batata hai, `firebase.js` database se jorta hai.
+> **Roman Urdu Tip:** Table ki har row ka aik file naam yaad karo. Interviewer "kahan likha hai?" pooche to foran file ka naam bolna, yahi tumhara saboot hai.
 
 ### Honest facts you must know before the interview
 
-1. **The React frontend talks to the DDD API, not to MVC.** `frontend/src/api/authApi.js`
-   calls `/auth/login`, `/auth/google`, `/auth/github`, and the todo calls send a Bearer
-   token. MVC has only `POST /auth/signup` and its todo routes need no token. So the MVC API
-   is tested with **Postman** (`postman/mvc-api.postman_collection.json`, 12 requests), not
-   through the UI. Say this clearly if asked "Does your frontend use the MVC API?"
-2. **MVC todo routes have no authentication and no owner.** Every todo is in one shared
-   `todos` collection; anyone who can reach the API can list, complete or delete any todo.
-   This is the number one improvement to talk about (A10).
-3. **Signup returns a Firebase custom token**, not a session token for this API. A real client
-   would exchange it with the Firebase client SDK (`signInWithCustomToken`) to get an ID token.
-4. **History:** the MVC backend was set up in commit `4cd08d0` ("Reorganize project and
-   configure DDD and MVC backends") as a simpler comparison to the DDD backend, and rewritten
-   from FastAPI to Express in commit `076ab68`.
-5. **Not used in the MVC backend:** PostgreSQL, Sequelize, JWT verification, TypeScript,
-   tests, helmet, rate limiting, pagination.
+1. **The frontend runs on the MVC API.** I tested it in the browser: signup, add a task with a
+   due date and a 1 hour reminder, complete, log out, log in again, delete. Every request went
+   to port 8001.
+2. **History (be ready to tell it):** MVC started as a small Firestore + Firebase comparison
+   backend (commit `4cd08d0`), was moved from FastAPI to Express (commit `076ab68`), and in
+   December 2026 was moved to **PostgreSQL + Sequelize**, with Firebase removed and JWT auth,
+   per user todos, reminders, Google and GitHub login added. This is a **learning branch**.
+   **DO NOT CLAIM** production experience with it.
+3. **Tested, but no test files in the repo.** The API was checked with 35 live checks and the
+   browser, but those test scripts are not committed. **DO NOT CLAIM** "I have automated tests
+   in my project" until you add them (A12).
+4. **Google and GitHub login** are implemented and their error paths were tested, but a real
+   Google or GitHub account sign in was not run end to end. Say "implemented and verified with
+   invalid tokens", not more.
+5. **Not used in the MVC backend:** TypeScript, committed automated tests, helmet, rate limiting,
+   pagination, refresh tokens, Docker, AWS.
+6. **Secrets:** `backend/MVC/.env` holds the database URL, JWT secret, OAuth secret and Resend
+   key. It is ignored by `.gitignore`. Never commit it.
 
-> **Roman Urdu Tip:** MVC ko teen dabbon ki tarah yaad rakho: Model = rules aur data,
-> View = JSON ki shakal, Controller = beech ka manager jo request leta, model se kaam
-> karwata aur jawab bhejta hai. Aur seedha maan lo: frontend DDD API use karta hai, MVC
-> Postman se test hota hai.
+> **Roman Urdu Tip:** MVC ko teen dabbon ki tarah yaad rakho: Model = data aur rules, View =
+> JSON ki shakal, Controller = manager jo request leta, model se kaam karwata aur jawab deta
+> hai. Aur yaad rakho: ab frontend isi MVC API par chalta hai, port 8001.
 
 ---
 
@@ -133,329 +139,350 @@ users in **Firebase Authentication**, both through the **Firebase Admin SDK**
 
 ```text
 backend/MVC/
-|-- server.js                    Entry: Express app, middleware, routers, error handler, listen
-|-- package.json                 express, cors, zod, firebase-admin; scripts start/dev
-|-- README.md
+|-- server.js                 Express app, middleware, routers, error handler, reminder job
+|-- package.json              express, cors, zod, sequelize, pg, jsonwebtoken, google-auth-library, resend
+|-- .env.example              copy to .env
+|-- .sequelizerc              tells sequelize-cli where its config and migrations are
+|-- sequelize.config.cjs      database connection for sequelize-cli (reads .env)
+|-- migrations/
+|   |-- 20261209000000-create-users.cjs
+|   `-- 20261209000100-create-todos.cjs
 `-- src/
-    |-- controllers/
-    |   |-- todoController.js     5 todo routes (create, list, get one, complete, delete)
-    |   `-- authController.js     POST /auth/signup
-    |-- models/
-    |   |-- todoModel.js          Priority, error classes, validateTitle, createTodoObject, markCompleted
-    |   `-- userModel.js          createUserInFirebase (Firebase Auth)
-    |-- views/
-    |   |-- todoViews.js          CreateTodoRequest schema, todoResponse()
-    |   |-- authViews.js          SignupRequest schema, authResponse()
-    |   `-- httpError.js          HttpError class, parseBody() (422)
-    `-- db/
-        `-- firebase.js           findCredentialsPath, connectDb, getDb, disconnectDb
+    |-- config.js             loads and validates .env
+    |-- db/sequelize.js       runtime connection pool + startup check
+    |-- controllers/          authController.js, todoController.js
+    |-- middleware/           requireAuth.js
+    |-- models/               User.js, Todo.js, userModel.js, todoModel.js
+    |-- views/                authViews.js, todoViews.js, httpError.js
+    |-- helpers/              security.js, oauth.js, reminderEmail.js
+    `-- jobs/                 reminderJob.js
 ```
+
+**Why `migrations/` and `src/db/` are separate:** migrations and `sequelize.config.cjs` are
+used only by the `sequelize-cli` tool when you build or change tables. `src/db/sequelize.js`
+is the connection the running server uses on every request. The CLI files are `.cjs` because
+the tool loads them with `require()`, while the app uses ES modules.
 
 **Run:**
 
 ```powershell
 cd backend\MVC
 npm install
+Copy-Item .env.example .env
+npm run db:create
+npm run db:migrate
 npm run dev
 ```
 
-The API listens on `http://127.0.0.1:8001` (`MVC_HOST` and `MVC_PORT` can override it).
-Credentials: `findCredentialsPath()` looks for `FIREBASE_CREDENTIALS_PATH`, then
-`backend/MVC/serviceAccountKey.json`, then `backend/DDD/serviceAccountKey.json`.
+Required in `.env`: `MVC_DATABASE_URL` and `AUTH_TOKEN_SECRET`. The variable is named
+`MVC_DATABASE_URL`, not `POSTGRESQL_URL`, so it never picks up the DDD backend's value from the
+terminal or Windows environment (a real bug I hit; see STAR 2 in A5).
 
-**Test:** import `postman/mvc-api.postman_collection.json` into Postman. It has folders
-**Auth** (signup new user, duplicate email 400, weak password 422), **Todos** (health,
-create, list, get single, complete, delete) and **Error Cases** (title too short, not found,
-already completed).
+**Test:** `postman/mvc-api.postman_collection.json` (14 requests). Run **Signup** first: it
+creates a fresh account and saves `auth_token`, which the collection sends as a Bearer token.
 
-> **Roman Urdu Tip:** Interview mein bolo "maine MVC API ko Postman collection se test kiya,
-> jis mein success aur error dono cases hain". Error cases test karna dikhata hai ke tum
-> sirf happy path nahi sochte.
+> **Roman Urdu Tip:** Run karne ka order yaad rakho: install, `.env` banao, database banao,
+> migrate, phir `npm run dev`. Migration ke baghair server khud bata deta hai "Run: npm run db:migrate".
 
 ---
 
-## A3. Request flow: Postman click to Firestore and back
+## A3. Request flow: React click to PostgreSQL and back
 
-Example: `POST http://127.0.0.1:8001/todos` with body `{ "title": "  Learn MVC  ", "priority": "high" }`.
+Example: a logged in user adds "Prepare WAMO interview" with a 1 hour reminder.
 
 ```text
-[1]  Postman sends the HTTP request
-[2]  server.js     app.use(cors())                  adds CORS headers (allows any origin)
-[3]  server.js     app.use(express.json())          parses body into req.body
-[4]  server.js     app.use('/todos', todoRouter)    hands /todos requests to the router
-[5]  todoController.js  router.post('/')            the create handler runs
-[6]  httpError.js  parseBody(CreateTodoRequest, req.body)
-                   Zod: title is a string of 3 to 120 chars, priority defaults to 'MEDIUM'
-                   failure -> throw HttpError(422, 'title: ...')
-[7]  todoModel.js  createTodoObject(title, priority)
-                   validateTitle() trims -> 'Learn MVC' (3 to 120 rule again)
-                   Priority['HIGH'] -> 'HIGH'  (unknown -> InvalidPriorityError)
-                   returns { id: randomUUID(), title, priority, is_completed: false,
-                             created_at: new Date().toISOString(), completed_at: null }
-[8]  controller    catches InvalidTitleError / InvalidPriorityError -> HttpError(400)
-[9]  firebase.js   getDb() returns the Firestore client created in connectDb()
-[10] controller    await collection().doc(todo.id).set(todo)   writes todos/<id>
-[11] todoViews.js  todoResponse(todo)              picks the public fields
-[12] controller    res.status(201).json(...)
-[13] server.js     error handler (only if something threw):
-                   HttpError -> { detail } with its status
-                   bad JSON  -> 422 'Request body must be valid JSON.'
-                   other     -> 500 'Internal Server Error'
+[1]  AddTodoForm.jsx handleSubmit()  builds { title, priority, due_at, reminder_option, custom_reminder_at }
+[2]  todosSlice.js createTodo thunk -> todoApi.create() -> apiClient.post('/todos', data)
+[3]  client.js interceptor            adds "Authorization: Bearer <jwt>"
+        |   POST http://127.0.0.1:8001/todos
+        v
+[4]  server.js     cors({ origin: CORS_ORIGINS })  then  express.json()
+[5]  server.js     app.use('/todos', todoRouter)
+[6]  todoController.js  router.use(requireAuth)
+[7]  requireAuth.js     findUserForToken(token)
+                        readToken() verifies signature + expiry (jsonwebtoken)
+                        SELECT ... FROM "users" WHERE "id" = <uid> AND "email" = <email>
+                        sets req.user = { uid, email }
+[8]  todoController.js  router.post('/')  ->  parseBody(CreateTodoRequest, req.body)   (Zod, 422 on bad shape)
+[9]  todoModel.js       createTodoObject({ title, priority, ownerUid: req.user.uid, ownerEmail, dueAt, ... })
+                        validateTitle (trim, 3 to 120), validatePriority, buildReminder (due minus 1 hour)
+                        model errors -> HttpError(400)
+[10] Todo.js (Sequelize) Todo.create(todo)
+                        INSERT INTO "todos" (...) VALUES ($1, ... $12) RETURNING ...
+[11] todoViews.js       todoResponse(saved.toJSON())   11 public fields, dates as ISO strings
+[12] controller         res.status(201).json(...)
+        |
+        v
+[13] todosSlice.js      createTodo.fulfilled -> state.items.push(todo) -> UI shows the new row
+[14] reminderJob.js     at reminder time: SELECT due reminders -> Resend email -> UPDATE reminder_sent_at
 ```
 
-The controller also prints a step by step trace to the terminal (`logRequest()` and the
-`STEP 1` to `STEP 6` lines), which is useful to explain the flow live.
-
-> **Roman Urdu Tip:** MVC flow aik line mein: request, controller, view se validate, model se
-> rule, Firestore mein save, view se response. Terminal ke STEP logs dikha kar flow samjhao,
-> interviewer ko live demo bohat pasand aata hai.
+> **Roman Urdu Tip:** Flow ko teen hisson mein bolo: frontend (form, thunk, interceptor),
+> backend (auth middleware, controller, model, Sequelize), aur wapsi (response, Redux, UI).
+> Phir aakhir mein reminder job. Yeh poori kahani 60 second mein sunani aani chahiye.
 
 ---
 
 ## A4. File by file walkthrough
 
-### A4.1 `backend/MVC/server.js` (entry point)
+### A4.1 `backend/MVC/server.js`
 
 ```js
-const app = express();
-app.use(cors());
+app.use(cors({ origin: settings.corsOrigins, credentials: true }));
 app.use(express.json());
-app.get('/', (_req, res) => { res.json({ status: 'ok', architecture: 'MVC' }); });
-app.use('/todos', todoRouter);
+app.get('/', (_req, res) => { res.json({ status: 'ok', architecture: 'MVC', database: 'postgresql' }); });
 app.use('/auth', authRouter);
-app.use((error, _req, res, _next) => {
-  if (error instanceof HttpError) return res.status(error.status).json({ detail: error.detail });
-  if (error?.type === 'entity.parse.failed') return res.status(422).json({ detail: 'Request body must be valid JSON.' });
-  console.error('❌ Unexpected error:', error);
-  return res.status(500).json({ detail: 'Internal Server Error' });
+app.use('/todos', todoRouter);
+app.use((error, _req, res, _next) => { /* HttpError -> { detail }, bad JSON -> 422, else 500 */ });
+
+await connectDatabase();
+const server = app.listen(settings.port, settings.host, ...);
+const stopReminderJob = startReminderJob();
+```
+
+* CORS allows only the frontend origins from `CORS_ORIGINS`.
+* Top level `await connectDatabase()` (ES modules) means no request arrives before PostgreSQL
+  and both tables are confirmed.
+* `shutdown()` on `SIGINT`/`SIGTERM` stops the reminder timer, closes the server, closes the pool.
+
+> **Roman Urdu Tip:** `server.js` sirf wiring hai: middleware, routers, error handler, startup.
+> Business rule yahan kabhi nahi. Error handler hamesha sab se aakhir mein.
+
+### A4.2 `backend/MVC/src/config.js`
+
+Loads `backend/MVC/.env` with dotenv, then builds a frozen `settings` object. `required()`
+stops startup with `Missing required setting: MVC_DATABASE_URL (add it to backend/MVC/.env)`.
+`positiveInteger()` validates numbers. `isConfigured()` treats `replace-with-...` placeholders
+as "not set", so Google, GitHub and Resend are optional.
+
+> **Roman Urdu Tip:** "Fail fast": ghalat config par server foran ruk jaye aur saaf bata de kya
+> missing hai. Production mein yeh ghanton ki debugging bachata hai.
+
+### A4.3 `backend/MVC/src/db/sequelize.js` and the migrations
+
+```js
+export const sequelize = new Sequelize(settings.postgresqlUrl, {
+  dialect: 'postgres',
+  logging: settings.logSql ? (sql) => console.log(`   🗄️  SQL: ${sql}`) : false,
+  pool: { max: 10, min: 0, idle: 10_000 },
 });
-await connectDb();
-const server = app.listen(PORT, HOST, ...);
-process.on('SIGINT', shutdown);
-```
-
-* **Top level `await connectDb()`**: allowed because `package.json` has `"type": "module"`.
-  The server only starts listening after Firestore is ready.
-* **Error handler** is the last middleware with 4 arguments.
-* **Graceful shutdown**: `shutdown()` closes the server and calls `disconnectDb()`
-  (`db.terminate()`).
-
-> **Roman Urdu Tip:** `server.js` ko "main switchboard" samjho: yahan sirf wiring hai,
-> koi business rule nahi. Error handler hamesha aakhir mein, warna errors pakre hi nahi jaate.
-
-### A4.2 `backend/MVC/src/db/firebase.js` (database connection)
-
-* `findCredentialsPath()`: env var first, then the two `serviceAccountKey.json` locations.
-* `connectDb()`: `initializeApp({ credential: cert(serviceAccount) })` once
-  (`getApps().length === 0` guard), else `applicationDefault()`; stores `getFirestore()`
-  in the module variable `db`.
-* `getDb()`: throws `Database not connected. Call connectDb() first.` if used too early.
-* `disconnectDb()`: `db.terminate()`.
-
-This is the **module singleton** pattern: one Firestore client shared by every request.
-
-> **Roman Urdu Tip:** Singleton ka matlab: poori app mein aik hi connection object. Har
-> request par naya connection banana slow aur mehenga hota hai.
-
-### A4.3 `backend/MVC/src/models/todoModel.js` (Model)
-
-```js
-export const Priority = Object.freeze({ LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH' });
-export class TodoAlreadyCompletedError extends Error {}
-export class InvalidTitleError extends Error {}
-export class InvalidPriorityError extends Error {}
-
-export function validateTitle(title) {
-  const clean = typeof title === 'string' ? title.trim() : '';
-  if (clean.length < 3) throw new InvalidTitleError('Title must be at least 3 characters long.');
-  if (clean.length > 120) throw new InvalidTitleError('Title cannot exceed 120 characters.');
-  return clean;
-}
-
-export function markCompleted(todo) {
-  if (todo.is_completed) throw new TodoAlreadyCompletedError(`Todo with ID '${todo.id}' is already completed.`);
-  return { ...todo, is_completed: true, completed_at: new Date().toISOString() };
-}
-```
-
-* Rules live in plain functions on plain objects.
-* `markCompleted()` returns a **new object** (`{ ...todo }`) instead of mutating: immutable style.
-* `Object.freeze(Priority)` makes the enum read only.
-* `TodoNotFoundError` is also defined but **never used** (the controller builds its 404 with
-  `notFound()`): dead code to clean up.
-
-> **Roman Urdu Tip:** Model mein rules rakhne ka faida: controller badlo ya database, rule
-> wahi rahega. `markCompleted` naya object wapas karta hai, purana nahi badalta; yeh
-> immutability hai.
-
-### A4.4 `backend/MVC/src/models/userModel.js` (Model, Firebase Auth)
-
-```js
-const auth = getAuth();
-const userRecord = await auth.createUser({ email, password, displayName });
-const token = await auth.createCustomToken(userRecord.uid);
-return { uid: userRecord.uid, email: userRecord.email, token };
-// on any error:
-throw new HttpError(400, error.message);
-```
-
-Firebase stores and hashes the password; my code never sees a hash. A duplicate email gives
-Firebase's message ("The email address is already in use by another account.") as a 400.
-
-> **Roman Urdu Tip:** Firebase Auth use karne ka faida: password hashing aur security Google
-> sambhalta hai. Nuksan: tum vendor par depend ho, aur custom token sirf pehla qadam hai,
-> asal login client SDK karta hai.
-
-### A4.5 Views: `todoViews.js`, `authViews.js`, `httpError.js`
-
-```js
-export const CreateTodoRequest = z.object({
-  title: z.string().min(3).max(120),
-  priority: z.string().default('MEDIUM'),
-});
-export function todoResponse(todo) {
-  return { id, title, priority, is_completed, created_at, completed_at: todo.completed_at ?? null };
-}
-export function parseBody(schema, body) {
-  const result = schema.safeParse(body ?? {});
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    throw new HttpError(422, `${issue.path.join('.') || 'body'}: ${issue.message}`);
+export async function connectDatabase() {
+  await sequelize.authenticate();                       // SQL: SELECT 1+1 AS result
+  for (const table of ['users', 'todos']) {
+    if (!(await sequelize.getQueryInterface().tableExists(table))) {
+      throw new Error(`Table "${table}" not found. Run: npm run db:migrate`);
+    }
   }
-  return result.data;
 }
 ```
 
-* The "View" in a REST API = input contract (Zod) + output contract (`todoResponse`).
-* `todoResponse()` is an **allow list**: only listed fields leave the server.
-* Zod's `z.object` **strips unknown keys** by default, so extra fields in the body are ignored.
+* **One Sequelize instance = one connection pool** (max 10) shared by every request.
+* `LOG_SQL=true` prints every SQL statement: the best way to learn what the ORM does.
+* Tables are built by **migrations** (`migrations/*.cjs`), never by `sequelize.sync()`.
 
-> **Roman Urdu Tip:** REST API mein HTML view nahi hota, JSON hi view hai. Response mein sirf
-> zaroori fields bhejna (allow list) security ki achhi aadat hai.
+> **Roman Urdu Tip:** Pool = rickshaw stand. Har request naya connection nahi banati, stand se
+> leti hai aur wapas chhor deti hai. Aur tables migration se bante hain, `sync()` se nahi.
 
-### A4.6 `backend/MVC/src/controllers/todoController.js` (Controller)
+### A4.4 Models: `User.js`, `Todo.js` (Sequelize)
 
 ```js
-const router = Router();
-const COLLECTION = 'todos';
-function collection() { return getDb().collection(COLLECTION); }
+export const Todo = sequelize.define('Todo', {
+  id: { type: DataTypes.UUID, primaryKey: true },
+  owner_uid: { type: DataTypes.UUID, allowNull: false },
+  title: { type: DataTypes.STRING(120), allowNull: false, validate: { len: [3, 120] } },
+  priority: { type: DataTypes.STRING(10), allowNull: false, defaultValue: Priority.MEDIUM,
+    validate: { isIn: [Object.values(Priority)] } },
+  /* is_completed, created_at, completed_at, due_at, reminder_option, reminder_at,
+     reminder_email, reminder_sent_at */
+}, { tableName: 'todos', timestamps: false });
 
-router.patch('/:todoId/complete', async (req, res) => {
-  const { todoId } = req.params;
-  const docRef = collection().doc(todoId);
-  const doc = await docRef.get();
-  if (!doc.exists) throw notFound(todoId);
-  let updated;
-  try { updated = markCompleted(doc.data()); }
+User.hasMany(Todo, { foreignKey: 'owner_uid', as: 'todos', onDelete: 'CASCADE' });
+Todo.belongsTo(User, { foreignKey: 'owner_uid', as: 'owner' });
+```
+
+* snake_case attributes keep the API JSON identical to what the frontend reads.
+* `timestamps: false` because I manage `created_at` myself.
+* The association lets me write `Todo.findAll({ include: 'owner' })` (a JOIN) when needed.
+
+> **Roman Urdu Tip:** `hasMany` aur `belongsTo` hamesha jori mein: aik user ke bohat todos, har
+> todo aik user ka. Database mein yehi rishta foreign key `owner_uid` hai.
+
+### A4.5 Models: `todoModel.js` (rules)
+
+* `validateTitle()` trims and enforces 3 to 120 characters.
+* `validatePriority()` returns `LOW`, `MEDIUM` or `HIGH`, or throws `InvalidPriorityError`.
+* `buildReminder()` turns the user's choice into dates: a reminder needs a due date, the due date
+  must be in the future, and the reminder must be in the future and before the due date. Dates
+  without a timezone are rejected.
+* `createTodoObject({...})` builds the row; id, owner and timestamps come from the server.
+* `markCompleted(todo)` returns a **new object** and throws `TodoAlreadyCompletedError` if done.
+* `reminderIsDue(todo, now)` is used by the reminder job.
+
+> **Roman Urdu Tip:** Rules ko chhote pure functions mein rakhne ka faida: test karna aasaan,
+> database ki zaroorat nahi. `markCompleted` purana object nahi badalta, naya deta hai.
+
+### A4.6 Models: `userModel.js` (account rules)
+
+* `signup()`: password at least 6, email trimmed and lowercased, `hashPassword()`, then
+  `User.create()`. A duplicate email is caught as Sequelize `UniqueConstraintError` (the database
+  UNIQUE index, so two parallel signups can never both win) and returned as 400.
+* `login()`: one message `Invalid email or password.` for both "no user" and "wrong password",
+  so attackers cannot probe which emails exist.
+* `loginWithGoogle()` / `loginWithGitHub()`: find by provider id, else by email; create the user,
+  or link the provider. Google links an existing password account only for Gmail or Workspace
+  emails (the `hd` claim), to prevent account takeover.
+* `findUserForToken()`: verifies the JWT and checks the user still exists.
+
+> **Roman Urdu Tip:** Login error message hamesha aik jaisa rakho. Agar "email nahi mili" aur
+> "password ghalat" alag bataoge to hacker pata laga lega ke kaun si email registered hai.
+
+### A4.7 `backend/MVC/src/middleware/requireAuth.js`
+
+```js
+export async function requireAuth(req, _res, next) {
+  const [scheme, token] = (req.get('authorization') ?? '').split(' ');
+  if (scheme?.toLowerCase() !== 'bearer' || !token) throw new HttpError(401, 'Not authenticated');
+  try { req.user = await findUserForToken(token); }
   catch (error) {
-    if (error instanceof TodoAlreadyCompletedError) throw new HttpError(400, error.message);
+    if (error instanceof InvalidTokenError || error instanceof AuthError) throw new HttpError(401, error.message);
     throw error;
   }
-  await docRef.update({ is_completed: true, completed_at: updated.completed_at });
-  res.json(todoResponse(updated));
-});
+  next();
+}
 ```
 
-* The controller does **everything**: HTTP, calling the model, Firestore reads and writes,
-  error translation, and logging. That is classic MVC, and also its weakness (A8, SRP).
-* Express 5 sends a thrown error (even inside `async`) to the error handler in `server.js`.
+Mounted once with `router.use(requireAuth)` in `todoController.js`, so **every** todo route is
+protected. A 401 makes the frontend's Axios interceptor log the user out.
 
-> **Roman Urdu Tip:** MVC controller "sab kuch karne wala manager" hai. Chhoti app ke liye
-> theek, lekin bari app mein yeh mota ho jata hai. Interview mein yeh trade off khud bolo.
+> **Roman Urdu Tip:** Middleware aik darbaan hai: token nahi to andar nahi (401). Token sahi ho
+> to `req.user` par naam likh deta hai, aur controller wahi naam owner ke taur par use karta hai.
 
-### A4.7 `backend/MVC/src/controllers/authController.js`
+### A4.8 Helpers: `security.js`, `oauth.js`, `reminderEmail.js`
 
-`POST /auth/signup`: `parseBody(SignupRequest)` (email, password min 6, `display_name`
-default `User`), then `createUserInFirebase()`, then `res.status(201).json(authResponse(...))`.
-It logs the email and a masked password (`'*'.repeat(length)`).
+* `security.js`: **async** `crypto.pbkdf2` (120,000 iterations, random salt, `salt:hash`),
+  `timingSafeEqual` comparison, `createToken()` (HS256, `sub`, `email`, expiry from
+  `AUTH_TOKEN_EXPIRE_MINUTES`), `readToken()` (expired gives "Session expired").
+* `oauth.js`: `verifyGoogleCredential()` with google-auth-library (signature, audience, verified
+  email); `exchangeGitHubCode()` exchanges the code with the client secret on the server and
+  accepts only a **verified** email.
+* `reminderEmail.js`: builds HTML (title HTML escaped) and text, sends with Resend using an
+  **idempotency key** `todo-reminder/<id>/<timestamp>`.
 
-> **Roman Urdu Tip:** Password kabhi log mat karo. Mere code mein sirf stars aur length print
-> hoti hai, lekin email bhi personal data hai; production mein woh bhi log nahi hona chahiye.
+> **Roman Urdu Tip:** Async hashing ka faida: password hash hote waqt doosri requests nahi
+> rukti. Sync version poore server ko rok deta hai, kyunke Node ka JavaScript thread aik hai.
+
+### A4.9 `backend/MVC/src/jobs/reminderJob.js`
+
+Every `REMINDER_SCAN_INTERVAL_SECONDS`: select open, unsent, due reminders (partial index),
+send each through Resend, and **only after success** set `reminder_sent_at`. A `running` flag
+prevents overlapping scans. Without `RESEND_API_KEY` the job is off and the API still works.
+
+> **Roman Urdu Tip:** "Pehle bhejo, phir mark karo." Agar pehle mark kar diya aur email fail
+> hui to reminder hamesha ke liye kho jayega. Idempotency key dobara bhejne par duplicate rokti hai.
+
+### A4.10 Controllers: `todoController.js`, `authController.js`
+
+* `todoController.js`: 5 routes; every query filters by `owner_uid: req.user.uid`; ids are
+  checked against a UUID pattern (a non UUID id returns 404 instead of a database error);
+  complete runs in a **transaction with `FOR UPDATE`**; delete is **one statement** whose row
+  count decides 204 or 404. Each Sequelize call has the real SQL as a comment above it.
+* `authController.js`: `/signup` (201), `/login`, `/google`, `/github`; `translate()` maps
+  `SignupError` to 400 and `AuthError` to 401.
+
+> **Roman Urdu Tip:** Har Sequelize line ke upar SQL comment parho. Interview mein "yeh line
+> kaunsi SQL banati hai?" poocha jaye to tumhare paas seedha jawab hoga.
 
 ---
 
 ## A5. My MVC pitch and STAR stories
 
-### 30 second pitch (MVC first)
+### 30 second pitch
 
-"In TodoFlow I built a Node.js and Express REST API using the MVC pattern. The model holds
-the todo rules, like a 3 to 120 character title and that a task can be completed only once.
-The views are Zod schemas and response shapers that define the JSON contract, and the
-controllers are Express routers that validate input, apply the model rules and read and
-write Firestore through the Firebase Admin SDK. Signup uses Firebase Authentication. I tested
-it with a Postman collection that includes error cases. I also built a second backend with
-Domain Driven Design to compare the two approaches."
+"TodoFlow is a full stack task manager. The backend is a Node.js and Express REST API in the MVC
+pattern on PostgreSQL with the Sequelize ORM. Models hold the rules and the table shapes, Zod
+views define the JSON contract, and controllers coordinate. It has JWT authentication with Google
+and GitHub login, every user sees only their own todos, completing a todo runs in a transaction
+with a row lock, and a background job sends reminder emails. The React and Redux frontend runs on
+this API, and the schema is managed with Sequelize migrations."
 
-> **Roman Urdu Tip:** Pitch ka order: pattern (MVC), teen hisson ka kaam, database, testing,
-> aur aakhir mein comparison (DDD). 30 second mein ruk ruk ke bolo.
+> **Roman Urdu Tip:** Pitch ka order: kya hai, stack, MVC ke teen hisse, auth, database ki
+> khaas baatein (transaction, migrations), frontend. Ruk ruk ke, smile ke sath.
 
 ### 2 minute pitch
 
-"TodoFlow is a task manager. I built its backend in two styles, and the MVC version is the
-straightforward one.
+"TodoFlow lets users manage tasks with priorities, due dates and email reminders.
 
-The entry point `server.js` creates the Express app, adds CORS and JSON parsing, mounts the
-`/todos` and `/auth` routers, and registers one error handler that always returns
-`{ detail }` JSON. It connects to Firestore with top level await before listening.
+The backend is Express 5 in MVC. `server.js` adds CORS for the frontend origin, JSON parsing,
+the `/auth` and `/todos` routers, and one error handler that always returns `{ detail }`. It
+checks PostgreSQL and the tables before listening.
 
-The **model** layer has `todoModel.js` with `validateTitle`, `createTodoObject` and
-`markCompleted`, plus custom error classes. `markCompleted` returns a new object instead of
-mutating. `userModel.js` creates users with Firebase Auth.
+**Models:** Sequelize models `User` and `Todo` map the tables, with a `hasMany` and `belongsTo`
+association. Rules live in small functions: titles are trimmed to 3 to 120 characters, and
+reminder times are calculated and validated. Account rules hash passwords with async PBKDF2,
+return the same message for any failed login, and only auto link Google for Gmail or Workspace
+emails.
 
-The **view** layer is the JSON contract: Zod schemas reject a bad body with 422, and
-`todoResponse` sends only allowed fields.
+**Views:** Zod schemas reject a bad body with 422, and `todoResponse` sends only public fields.
 
-The **controllers** coordinate: validate with the view, apply the model, save to the
-`todos` collection, and map model errors to 400 or 404.
+**Controllers:** a `requireAuth` middleware verifies the JWT and sets `req.user`; every query
+filters by `owner_uid`, so another user's todo is simply 404. Completing a todo uses a
+transaction with `SELECT ... FOR UPDATE`, so two parallel requests give one 200 and one 400.
 
-I know its limits: todos have no owner or auth, the controller mixes database code with HTTP,
-and reading then updating is not atomic. The next steps are an auth middleware with Firebase
-ID tokens, a service layer, moving to PostgreSQL with Sequelize, and tests. That growth path
-is exactly why I built the DDD version too."
+**Database:** two migrations create `users` and `todos` with a foreign key, CHECK constraints
+and indexes, including a partial index for the reminder job.
 
-> **Roman Urdu Tip:** 2 minute pitch mein limits khud bolna kamzori nahi, taqat hai. Is se
-> lagta hai tum apna code samajhte ho aur behtar banana jaante ho.
+Next I would add pagination, rate limiting, committed Jest tests and TypeScript, and extract a
+service layer, which is what my DDD backend shows."
 
-### STAR 1: Design decision: building MVC beside DDD
+> **Roman Urdu Tip:** 2 minute pitch mein "agla qadam" zaroor bolo (pagination, tests,
+> TypeScript). Is se lagta hai tum apni kamiyan jaante ho aur seekh rahe ho.
 
-* **Situation:** commit `4cd08d0` set up both backends; `docs/architecture.md` compares them.
-* **Task:** understand the real trade offs of MVC vs layered DDD, not only definitions.
-* **Action:** built the same todo API in MVC (`backend/MVC`) with rules in
-  `todoModel.js` and Firestore calls directly in `todoController.js`, and in DDD with
-  repositories. Kept the same JSON field names in both.
-* **Result:** I can show the same feature (complete a todo) in both styles (A13) and explain
-  when each fits. *Add your own observation, for example how many files each needed.*
+### STAR 1: Design decision: moving MVC from Firestore to PostgreSQL with migrations
 
-> **Roman Urdu Tip:** Design story mein "kyun" sab se ahem hai: "maine dono banaye taa-ke
-> farq khud mehsoos karun". Yeh seekhne ka jazba dikhata hai.
+* **Situation:** the MVC backend stored todos in Firestore with no owner, no constraints and
+  no auth on todo routes; the frontend could not use it.
+* **Task:** make MVC the main backend with relational data and real security.
+* **Action:** added `users` and `todos` tables through Sequelize migrations
+  (`migrations/20261209000000-create-users.cjs`, `migrations/20261209000100-create-todos.cjs`)
+  with a foreign key, CHECK constraints and indexes; Sequelize models with an association;
+  JWT auth with `requireAuth`; per user queries; and pointed the frontend to port 8001.
+* **Result:** the full UI works on MVC (verified in the browser), and the database itself
+  rejects invalid rows (tested: a 2 character title, an unknown priority and a completed todo
+  without `completed_at` are all refused). *Add your own reflection on the trade offs.*
 
-### STAR 2: Consistent, testable errors
+> **Roman Urdu Tip:** Design story mein "pehle kya tha, kyun badla, kya kiya, kya hasil hua"
+> chaar hisse rakho. Aur trade off zaroor bolo: Firestore setup aasaan tha, PostgreSQL rishte
+> aur constraints deta hai.
 
-* **Situation:** different failures needed clear, consistent client messages.
-* **Task:** one error shape for all MVC routes.
-* **Action:** created `HttpError` and `parseBody()` in `views/httpError.js` (422 for bad
-  shape), mapped model errors to 400 and missing documents to 404 in `todoController.js`, and
-  one error handler in `server.js` (500 for unknown errors). Added Postman error cases:
-  title too short, not found, already completed, duplicate email, weak password.
-* **Result:** every error is `{ "detail": "..." }` with a meaningful status code.
-  *Add your own detail, for example a bug this caught.*
+### STAR 2: Hardest bug: the backend silently pointed at the wrong database
 
-> **Roman Urdu Tip:** Error handling ki story mein status codes ka farq batao: 422 shakal
-> galat, 400 rule toota, 404 mila nahi, 500 server ki galti. Yeh clarity impress karti hai.
+* **Situation:** after creating `backend/MVC/.env` with database `todoflow_mvc`, the config
+  still resolved to `todoflow`, the DDD backend's database.
+* **Task:** find why `.env` was ignored before running migrations that could clash with DDD tables.
+* **Action:** printed only the database name from settings, then checked the environment and
+  found a **Windows user level `POSTGRESQL_URL`** variable. dotenv never overrides existing
+  environment variables. I renamed the MVC setting to `MVC_DATABASE_URL` in `config.js`,
+  `sequelize.config.cjs` and `.env.example`, so the two backends can never share it.
+* **Result:** MVC now always uses its own database; I verified the name before migrating.
 
-### STAR 3: Moving the MVC backend from FastAPI to Express
+> **Roman Urdu Tip:** Is bug ka sabaq: dotenv pehle se mojood environment variable ko nahi
+> badalta. Jab `.env` ki value "kaam na kare", sab se pehle terminal aur Windows ke variables
+> check karo. Interview mein yeh real debugging story bohat strong hai.
 
-* **Situation:** commit `076ab68` moved both backends to Node.js + Express.
-* **Task:** keep the MVC API identical so the Postman collection still works.
-* **Action:** Pydantic schemas became Zod schemas, FastAPI routers became `express.Router`,
-  FastAPI `HTTPException` became `HttpError`, and the Firebase Python SDK became
-  `firebase-admin` for Node.
-* **Result:** same routes, port 8001 and JSON. *Add your own detail, for example what
-  surprised you about Express compared to FastAPI.*
+### STAR 3: A tooling bug and a race condition
 
-> **Roman Urdu Tip:** Framework badalne ki story mein mapping batao: Pydantic se Zod,
-> HTTPException se HttpError, router se router. Is se pata chalta hai concepts framework se
-> bara hai.
+* **Situation:** `npm run db:create` failed with "Dialect postgresql does not support
+  db:create", and separately, two parallel "complete" requests both returned 200.
+* **Action:** for the first, I learned that sequelize-cli reads `postgresql://` as the dialect
+  name, so `sequelize.config.cjs` now splits the URL into host, port, user and database with
+  `dialect: 'postgres'`. For the second, I wrapped complete in `sequelize.transaction()` with
+  `lock: transaction.LOCK.UPDATE` (`SELECT ... FOR UPDATE`).
+* **Result:** migrations create the database cleanly, and the race test now gives exactly one
+  200 and one 400.
+
+> **Roman Urdu Tip:** Race condition ka hal yaad rakho: transaction ke andar row lock
+> (`FOR UPDATE`). Doosri request intezar karti hai, phir dekhti hai ke todo pehle hi complete
+> ho chuka hai, aur 400 deti hai.
 
 ---
 
@@ -463,420 +490,392 @@ is exactly why I built the DDD version too."
 
 | Concept | Where in MVC | What to say |
 |---|---|---|
-| Middleware order | `server.js`: `cors`, `express.json`, routes, error handler | "Body parsing must come before routes; the error handler must be last." |
-| Routing | `Router()` in both controllers, mounted with `app.use('/todos', ...)` | "Routes inside the router are relative: `router.post('/')` means `POST /todos`." |
-| Route params | `req.params.todoId` in `/:todoId` routes | "Path params identify one resource." |
-| Validation | `parseBody()` + Zod in `views/` | "Shape errors are 422 before any model or database code runs." |
-| Error handling | `HttpError`, error middleware in `server.js` | "Express 5 forwards errors thrown in async handlers." |
-| Async I/O | `await collection().doc(id).get()` etc. | "Firestore calls are async, so Node serves other requests while waiting." |
-| CORS | `app.use(cors())` | "Open to every origin, fine locally, must be restricted in production." |
-| Auth | only signup | "**Not used**: no token check on todo routes." |
-| Security headers, rate limit | none | "**Not used**; I would add helmet and express-rate-limit." |
-| Config | `MVC_HOST`, `MVC_PORT`, `FIREBASE_CREDENTIALS_PATH` | "Defaults in code, override with env vars." |
-
-**Double validation, a real detail:** Zod checks `title` length **before trimming**, the model
-checks **after trimming**. So `"   ab   "` (8 characters) passes Zod and fails the model,
-returning **400** `Title must be at least 3 characters long.`, while `"ab"` returns **422**.
-Same rule, two status codes. Fix: add `.trim()` in the Zod schema
-(`z.string().trim().min(3).max(120)`).
-
-> **Roman Urdu Tip:** Is double validation wali baat ko interview mein khud bata do. Chhoti si
-> detail hai lekin dikhata hai ke tum apna code line by line jaante ho.
+| Middleware order | `server.js`: `cors`, `express.json`, `/auth`, `/todos` (`requireAuth` first), error handler | "Body parsing before routes, auth before todo handlers, error handler last." |
+| Authentication | `requireAuth.js`, `security.js` `readToken()` | "JWT signature and expiry, then the user must still exist." |
+| Authorization | `owner_uid: req.user.uid` in every todo query | "Ownership in the WHERE clause; another user's todo is 404." |
+| Validation | Zod in `views/` (422) + model rules (400) | "Shape first, then business rules." |
+| Errors | `HttpError`, error handler in `server.js` | "Express 5 forwards errors thrown in async handlers and middleware." |
+| CORS | `cors({ origin: settings.corsOrigins })` | "Only the frontend origins can call the API from a browser." |
+| Async I/O | every Sequelize call is awaited | "Node serves other requests while PostgreSQL works." |
+| CPU work | async `pbkdf2` in `security.js` | "Hashing runs on the libuv thread pool, not the main thread." |
+| Config | `config.js` `required()` | "Startup fails fast on missing settings." |
+| Security headers, rate limit | none | "**Not used**: I would add helmet and express-rate-limit on `/auth`." |
 
 **Questions:**
 
-1. **[Basic] What happens if `express.json()` is removed from `server.js`?** `req.body` is
-   undefined, `parseBody` sees `{}`, so `POST /todos` returns 422 `title: ...` every time.
-2. **[Medium] How does an error thrown inside `router.patch(... async ...)` reach the client?**
-   Express 5 catches the rejected Promise and calls the 4 argument middleware in `server.js`,
-   which turns `HttpError` into `{ detail }` with its status.
-3. **[Hard] Why is the server started only after `await connectDb()`?** So no request can call
-   `getDb()` before Firestore is ready; otherwise `getDb()` would throw and return 500.
+1. **[Basic] What happens to `GET /todos` without a token?** `requireAuth` throws
+   `HttpError(401, 'Not authenticated')`; the error handler returns `{ "detail": "Not authenticated" }`.
+2. **[Medium] Authentication vs authorization in your MVC code?** Authentication is
+   `requireAuth` proving who you are from the JWT. Authorization is `owner_uid = req.user.uid` in
+   every query, deciding which rows you may touch.
+3. **[Hard] Why check the user in the database if the JWT is valid?** A valid signature only
+   proves we issued the token. `findUserForToken()` also confirms the account still exists, so a
+   deleted user's token stops working (tested: 401 "This account no longer exists").
 
-> **Roman Urdu Tip:** Express ke sawalon mein hamesha `server.js` ki order bata kar jawab do.
-> Order samajh aa gaya to aadhe Express sawal khud hal ho jaate hain.
+> **Roman Urdu Tip:** Express sawalon ka jawab `server.js` ki order se shuru karo, phir
+> `requireAuth`, phir controller. Order samajh aa gaya to aadhe sawal khud hal ho jaate hain.
 
 ---
 
 ## A7. REST API design of the MVC API
 
-| Method | Path | Body | Success | Errors | Auth |
+| Method | Path | Auth | Body | Success | Errors |
 |---|---|---|---|---|---|
-| GET | `/` | none | 200 `{status:'ok', architecture:'MVC'}` | | No |
-| POST | `/auth/signup` | `{email, password, display_name?}` | 201 `{uid, email, message, token}` | 422, 400 | No |
-| POST | `/todos` | `{title, priority?}` | 201 todo | 422, 400 | **No** |
-| GET | `/todos` | none | 200 todo[] (all todos) | | **No** |
-| GET | `/todos/:todoId` | none | 200 todo | 404 | **No** |
-| PATCH | `/todos/:todoId/complete` | none | 200 todo | 404, 400 | **No** |
-| DELETE | `/todos/:todoId` | none | 204 | 404 | **No** |
+| GET | `/` | No | none | 200 | |
+| POST | `/auth/signup` | No | `{email, password, display_name?}` | 201 `{uid, email, token, message}` | 422, 400 duplicate |
+| POST | `/auth/login` | No | `{email, password}` | 200 | 422, 401 |
+| POST | `/auth/google` | No | `{credential}` | 200 | 422, 401 |
+| POST | `/auth/github` | No | `{code}` | 200 | 422, 401 |
+| GET | `/todos` | Bearer | none | 200 my todos, newest first | 401 |
+| GET | `/todos/:todoId` | Bearer | none | 200 | 404, 401 |
+| POST | `/todos` | Bearer | `{title, priority?, due_at?, reminder_option?, custom_reminder_at?}` | 201 | 422, 400, 401 |
+| PATCH | `/todos/:todoId/complete` | Bearer | none | 200 | 400, 404, 401 |
+| DELETE | `/todos/:todoId` | Bearer | none | 204 | 404, 401 |
 
-**Good:** plural nouns, 201 on create, 204 on delete, 404 for missing ids, one error shape,
-and unlike the DDD API it has `GET /todos/:todoId`.
-
-**Problems and fixes:**
+**Good:** nouns, correct verbs, 201 and 204, one `{ detail }` error shape, owner from the token,
+404 for another user's todo (hides existence).
 
 | Problem | Fix |
 |---|---|
-| No authentication or ownership | Middleware that verifies a Firebase ID token (`getAuth().verifyIdToken`), save `owner_uid`, filter by it |
-| `/complete` puts an action in the URL | `PATCH /todos/:todoId` with `{ "is_completed": true }` |
-| No pagination or ordering | `?limit=20&startAfter=<id>` with Firestore `orderBy('created_at').limit(n)` |
+| `/complete` is an action in the URL | `PATCH /todos/:todoId` with `{ "is_completed": true }` |
+| No pagination | `GET /todos?limit=20&before=<created_at>` with `Todo.findAll({ where: { owner_uid, created_at: { [Op.lt]: before } }, limit })` |
 | No update of title or priority | `PATCH /todos/:todoId` with a partial body |
 | No versioning | `/api/v1/...` |
 
-> **Roman Urdu Tip:** MVC API ka sab se bara REST masla security hai, naming nahi. Pehle
-> "auth missing hai" bolo, phir URL improvements. Priority ka order bhi samajh dikhata hai.
+> **Roman Urdu Tip:** REST mein URL "cheez" batata hai aur method "kaam". `/complete` mein kaam
+> URL mein aa gaya. Yeh khud point karo aur fix batao, maturity dikhti hai.
 
 ---
 
 ## A8. OOP and SOLID in the MVC code (with refactor)
 
-### What the MVC code uses today
-
 | Concept | Real example |
 |---|---|
-| Inheritance | `class InvalidTitleError extends Error`, `class TodoAlreadyCompletedError extends Error`, `class HttpError extends Error` (adds `status`, `detail`) |
-| Polymorphism | the error handler uses `error instanceof HttpError` to treat one error type differently |
-| Encapsulation (module level) | `let db = null` in `firebase.js` is private; only `getDb()` exposes it |
-| Abstraction | `collection()` helper in `todoController.js` hides `getDb().collection('todos')` |
-| Classes for models | **Not used**: the model is plain functions on plain objects |
+| Classes and inheritance | `sequelize.define()` creates classes `User` and `Todo` that extend Sequelize's `Model`; error classes `InvalidTitleError extends Error`, `HttpError extends Error` (adds `status`, `detail`) |
+| Encapsulation | `settings` is frozen; password hashing details hidden behind `hashPassword()` and `passwordMatches()` |
+| Abstraction | `Todo.create()` hides the INSERT; `findUserForToken()` hides JWT + lookup |
+| Polymorphism | `translate()` in `authController.js` treats `SignupError` and `AuthError` differently with `instanceof`; `row.update()` works for any model instance |
+| Composition | `Todo.belongsTo(User)`: a todo has an owner |
 
-> **Roman Urdu Tip:** MVC code mein OOP kam hai aur yeh maan lena theek hai. Error classes inheritance ki misaal hain, aur `let db` ka private hona module level encapsulation hai.
-
-### SOLID check of the MVC code
-
-| Principle | MVC status |
+| SOLID | MVC status |
 |---|---|
-| **S** | Broken: `todoController.js` handles HTTP, rules, Firestore and logging |
-| **O** | Broken: switching to PostgreSQL means editing every route |
-| **L** | Fine for errors: any `HttpError` works in the handler |
-| **I** | Fine: modules are small |
-| **D** | Broken: controllers import Firestore (`getDb`) directly instead of receiving a repository |
+| **S** | Partly broken: `todoController.js` does HTTP, calls Sequelize, manages the transaction and logs |
+| **O** | Broken for storage: changing the database means editing controllers |
+| **L** | Fine: any `HttpError` works in the error handler |
+| **I** | Fine: small focused modules (`security.js`, `oauth.js`) |
+| **D** | Broken: controllers import the `Todo` model directly instead of receiving a repository |
 
-> **Roman Urdu Tip:** MVC mein S, O aur D toot'te hain kyunke controller seedha Firestore se baat karta hai. Yeh kamzori batao aur phir neeche wala refactor dikhao.
-
-### Refactor: classes, a repository, and a service (applies all four pillars and SOLID)
+**Refactor (service + repository):**
 
 ```js
-// src/models/Todo.js  (encapsulation: rules live with the data)
-export class Todo {
-  #completed;
-  constructor({ id, title, priority = 'MEDIUM', is_completed = false, created_at, completed_at = null }) {
-    this.id = id; this.title = validateTitle(title); this.priority = priority;
-    this.#completed = is_completed; this.created_at = created_at; this.completed_at = completed_at;
+// src/repositories/TodoRepository.js
+export class TodoRepository { async findOwned(_id, _ownerUid, _tx) { throw new Error('Not implemented'); } }
+
+// src/repositories/SequelizeTodoRepository.js
+export class SequelizeTodoRepository extends TodoRepository {
+  async findOwned(id, ownerUid, transaction) {
+    return Todo.findOne({ where: { id, owner_uid: ownerUid }, transaction, lock: transaction?.LOCK.UPDATE });
   }
-  get isCompleted() { return this.#completed; }
-  complete() {
-    if (this.#completed) throw new TodoAlreadyCompletedError(`Todo with ID '${this.id}' is already completed.`);
-    this.#completed = true; this.completed_at = new Date().toISOString();
-  }
-  toJSON() { return { id: this.id, title: this.title, priority: this.priority,
-    is_completed: this.#completed, created_at: this.created_at, completed_at: this.completed_at }; }
 }
 
-// src/repositories/TodoRepository.js  (abstraction)
-export class TodoRepository { async findById(_id) { throw new Error('Not implemented'); } async save(_todo) { throw new Error('Not implemented'); } }
-
-// src/repositories/FirestoreTodoRepository.js  (inheritance + polymorphism)
-export class FirestoreTodoRepository extends TodoRepository {
-  constructor(db) { super(); this.col = db.collection('todos'); }
-  async findById(id) { const d = await this.col.doc(id).get(); return d.exists ? new Todo(d.data()) : null; }
-  async save(todo) { await this.col.doc(todo.id).set(todo.toJSON()); }
-}
-
-// src/services/TodoService.js  (S: one job; D: repository injected)
+// src/services/TodoService.js
 export class TodoService {
-  constructor(repo) { this.repo = repo; }
-  async complete(id) {
-    const todo = await this.repo.findById(id);
-    if (!todo) throw new TodoNotFoundError(`Todo with ID '${id}' was not found.`);
-    todo.complete();
-    await this.repo.save(todo);
-    return todo;
+  constructor(repo) { this.repo = repo; }                      // D: injected
+  async complete(id, ownerUid) {
+    return sequelize.transaction(async (tx) => {
+      const row = await this.repo.findOwned(id, ownerUid, tx);
+      if (!row) throw new TodoNotFoundError(id);
+      const done = markCompleted(row.toJSON());               // rule stays in the model
+      await row.update({ is_completed: true, completed_at: done.completed_at }, { transaction: tx });
+      return row.toJSON();
+    });
   }
 }
 
-// controller becomes thin
+// controller: only HTTP
 router.patch('/:todoId/complete', async (req, res) => {
-  res.json(await todoService.complete(req.params.todoId));
+  res.json(todoResponse(await todoService.complete(req.params.todoId, req.user.uid)));
 });
 ```
 
-Now a `SequelizeTodoRepository extends TodoRepository` could replace Firestore with no change
-to the service or controller (**O** and **D**). This refactor is essentially how the DDD
-backend is built (`backend/DDD/src/application/todoService.js`).
-
-> **Roman Urdu Tip:** Is refactor ko interview ka "jadoo" samjho: MVC controller se service
-> aur repository nikal do, aur SOLID ke paanch letters khud ba khud lag jaate hain. Yahi MVC
-> se DDD tak ka safar hai.
+This is exactly the step from MVC toward my DDD backend (`backend/DDD/src/application/todoService.js`).
 
 **Questions:**
 
-1. **[Basic] Is your MVC model object oriented?** Partly: errors use inheritance, but rules are
-   plain functions. I can show the class based refactor above.
-2. **[Medium] Which SOLID principle does your MVC controller break most?** Single
-   responsibility: one route does HTTP, rules, database and logging.
-3. **[Hard] How would dependency injection help testing the MVC API?** With
-   `new TodoService(fakeRepo)` a test can run without Firestore, using an in memory repository.
+1. **[Basic] Is your MVC model object oriented?** The Sequelize models are classes; the rules are
+   functions on plain objects, which keeps them easy to test.
+2. **[Medium] Which SOLID principle does your controller break?** Single responsibility and
+   dependency inversion: it talks to Sequelize directly.
+3. **[Hard] How would you test the complete workflow without PostgreSQL?** Inject a fake
+   repository into `TodoService` after the refactor above.
 
-> **Roman Urdu Tip:** OOP sawal mein apni kamzori maan kar refactor dikhana sab se strong
-> jawab hai: "abhi functions hain, class bana kar aise encapsulation milegi".
+> **Roman Urdu Tip:** OOP sawal mein apni kamzori maan kar refactor dikhana sab se strong jawab
+> hai. Service aur repository nikalte hi S aur D theek ho jaate hain.
 
 ---
 
-## A9. Database: Firestore today, PostgreSQL + Sequelize version
+## A9. Database: PostgreSQL + Sequelize (real code)
 
-### A9.1 Firestore today (real)
-
-```text
-Firestore
-`-- todos (collection, name from COLLECTION = 'todos' in todoController.js)
-    `-- <todo.id> (document id = the UUID from createTodoObject)
-        id: string, title: string, priority: 'LOW'|'MEDIUM'|'HIGH',
-        is_completed: boolean, created_at: ISO string, completed_at: ISO string | null
-
-Firebase Authentication
-`-- users created by createUserInFirebase(): uid, email, displayName, password (hashed by Firebase)
-```
-
-There is **no link** between a todo and a user, and no index or constraint beyond the
-document id.
-
-> **Roman Urdu Tip:** Firestore NoSQL hai: collection = table jaisa, document = row jaisa.
-> Lekin yahan foreign key ya UNIQUE nahi hota; rishte aur rules code ko sambhalne parte hain.
-
-### A9.2 The MVC data model as PostgreSQL tables (proposed)
+### A9.1 My real tables (from the two migrations)
 
 ```sql
+-- migrations/20261209000000-create-users.cjs
 CREATE TABLE users (
-  id            TEXT PRIMARY KEY,            -- Firebase uid, or a UUID if auth moves to Postgres
-  email         TEXT NOT NULL UNIQUE,
-  display_name  TEXT NOT NULL DEFAULT 'User'
-);
-
-CREATE TABLE todos (
   id            UUID PRIMARY KEY,
-  title         TEXT NOT NULL CHECK (char_length(title) BETWEEN 3 AND 120),
-  priority      TEXT NOT NULL DEFAULT 'MEDIUM' CHECK (priority IN ('LOW','MEDIUM','HIGH')),
-  is_completed  BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  completed_at  TIMESTAMPTZ,
-  owner_uid     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  CHECK (is_completed = (completed_at IS NOT NULL))
+  email         VARCHAR(254) NOT NULL UNIQUE,
+  display_name  VARCHAR(100) NOT NULL DEFAULT 'User',
+  password_hash TEXT,                     -- NULL for Google/GitHub-only accounts
+  google_sub    VARCHAR(255),
+  github_sub    VARCHAR(255),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX users_google_sub_unique ON users (google_sub) WHERE google_sub IS NOT NULL;
+CREATE UNIQUE INDEX users_github_sub_unique ON users (github_sub) WHERE github_sub IS NOT NULL;
 
-CREATE INDEX todos_owner_created_idx ON todos (owner_uid, created_at DESC);
+-- migrations/20261209000100-create-todos.cjs
+CREATE TABLE todos (
+  id               UUID PRIMARY KEY,
+  owner_uid        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title            VARCHAR(120) NOT NULL,
+  priority         VARCHAR(10) NOT NULL DEFAULT 'MEDIUM',
+  is_completed     BOOLEAN NOT NULL DEFAULT false,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at     TIMESTAMPTZ,
+  due_at           TIMESTAMPTZ,
+  reminder_option  VARCHAR(10) NOT NULL DEFAULT 'NONE',
+  reminder_at      TIMESTAMPTZ,
+  reminder_email   VARCHAR(254),
+  reminder_sent_at TIMESTAMPTZ,
+  CONSTRAINT todos_title_length CHECK (char_length(title) BETWEEN 3 AND 120),
+  CONSTRAINT todos_priority_allowed CHECK (priority IN ('LOW','MEDIUM','HIGH')),
+  CONSTRAINT todos_completed_at_matches CHECK (is_completed = (completed_at IS NOT NULL)),
+  CONSTRAINT todos_reminder_option_allowed CHECK (reminder_option IN ('NONE','1_MINUTE','1_HOUR','1_DAY','3_DAYS','CUSTOM')),
+  CONSTRAINT todos_reminder_before_due CHECK (reminder_at IS NULL OR (due_at IS NOT NULL AND reminder_at < due_at))
+);
+CREATE INDEX todos_owner_created_idx ON todos (owner_uid, created_at);
+CREATE INDEX todos_due_reminders_idx ON todos (reminder_at) WHERE is_completed = false AND reminder_sent_at IS NULL;
 ```
 
-The `CHECK` constraints move the model rules (`validateTitle`, `Priority`) into the database
-as a second safety net; `owner_uid` fixes the missing ownership.
+(The real migrations write this with `queryInterface.createTable`, `addIndex` and raw
+`ALTER TABLE ... ADD CONSTRAINT`; the SQL above is the result.)
 
-> **Roman Urdu Tip:** Database constraint "aakhri chowkidar" hai. Code mein bug ho tab bhi
-> galat data andar nahi jayega. Interview mein bolo: rules code mein bhi, database mein bhi.
+> **Roman Urdu Tip:** Primary key = har row ki pehchaan, foreign key = rishta (`owner_uid`
+> users se), UNIQUE = duplicate nahi, CHECK = rule database khud lagata hai. Yeh chaar lafz apne
+> tables se misaal de kar samjhao.
 
-### A9.3 Sequelize models for the MVC backend (proposed)
+### A9.2 Normalization check
 
-```js
-// backend/MVC/src/db/sequelize.js (proposed)
-import { DataTypes, Sequelize } from 'sequelize';
-export const sequelize = new Sequelize(process.env.POSTGRESQL_URL, { logging: false });
+* **1NF, 2NF:** atomic columns, single column keys. Pass.
+* **3NF/BCNF:** `todos.reminder_email` copies the owner's email, so it depends on `owner_uid`.
+  I keep it on purpose as a **snapshot** of where that reminder goes. Say "I know it is
+  denormalized and why".
 
-export const User = sequelize.define('User', {
-  id: { type: DataTypes.TEXT, primaryKey: true },
-  email: { type: DataTypes.TEXT, allowNull: false, unique: true, validate: { isEmail: true } },
-  displayName: { type: DataTypes.TEXT, allowNull: false, defaultValue: 'User', field: 'display_name' },
-}, { tableName: 'users', timestamps: false });
+> **Roman Urdu Tip:** Normalization ka matlab: aik cheez aik jagah. Copy rakhi ho to wajah batao,
+> warna interviewer ise ghalti samjhega.
 
-export const Todo = sequelize.define('Todo', {
-  id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
-  title: { type: DataTypes.TEXT, allowNull: false, validate: { len: [3, 120] } },
-  priority: { type: DataTypes.ENUM('LOW', 'MEDIUM', 'HIGH'), allowNull: false, defaultValue: 'MEDIUM' },
-  is_completed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
-  created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
-  completed_at: { type: DataTypes.DATE },
-  owner_uid: { type: DataTypes.TEXT, allowNull: false },
-}, { tableName: 'todos', timestamps: false });
+### A9.3 Sequelize code and the real SQL it runs (captured with `LOG_SQL=true`)
 
-User.hasMany(Todo, { foreignKey: 'owner_uid', as: 'todos', onDelete: 'CASCADE' });
-Todo.belongsTo(User, { foreignKey: 'owner_uid', as: 'owner' });
-```
+| Use case | Sequelize (real code) | SQL PostgreSQL received |
+|---|---|---|
+| Signup (`userModel.js` `signup`) | `User.create({...})` | `INSERT INTO "users" ("id","email","display_name","password_hash","created_at") VALUES ($1,$2,$3,$4,$5) RETURNING ...;` |
+| Login (`login`) | `User.findOne({ where: { email } })` | `SELECT "id", "email", ... FROM "users" AS "User" WHERE "User"."email" = 'sara@example.com';` |
+| Token check (`findUserForToken`) | `User.findOne({ where: { id: uid, email } })` | `... WHERE "User"."id" = '<uuid>' AND "User"."email" = '...';` |
+| Create todo | `Todo.create(todo)` | `INSERT INTO "todos" (... 12 columns ...) VALUES ($1, ... $12) RETURNING ...;` |
+| List my todos | `Todo.findAll({ where: { owner_uid }, order: [['created_at','DESC']] })` | `SELECT ... FROM "todos" AS "Todo" WHERE "Todo"."owner_uid" = '<uuid>' ORDER BY "Todo"."created_at" DESC;` |
+| Get one | `Todo.findOne({ where: { id, owner_uid } })` | `... WHERE "Todo"."id" = '<uuid>' AND "Todo"."owner_uid" = '<uuid>';` |
+| Complete | `sequelize.transaction(...)` + `findOne({ lock })` + `row.update()` | `START TRANSACTION; SELECT ... FOR UPDATE; UPDATE "todos" SET "is_completed"=$1,"completed_at"=$2 WHERE "id" = $3; COMMIT;` |
+| Delete | `Todo.destroy({ where: { id, owner_uid } })` | `DELETE FROM "todos" WHERE "id" = '<uuid>' AND "owner_uid" = '<uuid>'` |
+| Reminder scan | `Todo.findAll({ where: {...}, order, limit })` | `... WHERE "Todo"."is_completed" = false AND "Todo"."reminder_sent_at" IS NULL AND ("Todo"."reminder_at" IS NOT NULL AND "Todo"."reminder_at" <= '<now>') ORDER BY "Todo"."reminder_at" ASC LIMIT 50;` |
 
-I kept snake_case attribute names so `todoResponse()` in `todoViews.js` keeps working unchanged.
+Notice: inserts and updates use **bound parameters** (`$1`); reads embed values that Sequelize
+**escapes**. Either way user input cannot change the SQL (no SQL injection).
 
-> **Roman Urdu Tip:** Snake_case attribute names rakhne se `todoResponse()` badalna nahi parta. Migration mein choti choti cheezon ka khayal rakhna achhe engineer ki nishani hai.
+> **Roman Urdu Tip:** ORM jaadu nahi, sirf SQL likhne ka JavaScript tareeqa hai. `LOG_SQL=true`
+> karke dekho Sequelize kya bhejta hai. Interview mein pehle SQL likho, phir Sequelize.
 
-### A9.4 The 5 MVC operations: Firestore (real) vs SQL vs Sequelize
-
-| Route (real handler in `todoController.js`) | Firestore today | SQL | Sequelize |
-|---|---|---|---|
-| `POST /todos` | `collection().doc(todo.id).set(todo)` | `INSERT INTO todos (id, title, priority, owner_uid) VALUES ($1,$2,$3,$4) RETURNING *` | `Todo.create({ ...todo, owner_uid })` |
-| `GET /todos` | `collection().get()` then `doc.data()` | `SELECT * FROM todos WHERE owner_uid = $1 ORDER BY created_at DESC LIMIT $2` | `Todo.findAll({ where: { owner_uid }, order: [['created_at','DESC']], limit })` |
-| `GET /todos/:todoId` | `collection().doc(todoId).get()`, `doc.exists` | `SELECT * FROM todos WHERE id = $1 AND owner_uid = $2` | `Todo.findOne({ where: { id: todoId, owner_uid } })` |
-| `PATCH /todos/:todoId/complete` | `docRef.get()` then `docRef.update({...})` | `UPDATE todos SET is_completed = TRUE, completed_at = now() WHERE id = $1 AND owner_uid = $2 AND is_completed = FALSE RETURNING *` | `Todo.update({ is_completed: true, completed_at: new Date() }, { where: { id, owner_uid, is_completed: false }, returning: true })` |
-| `DELETE /todos/:todoId` | `docRef.get()` then `docRef.delete()` | `DELETE FROM todos WHERE id = $1 AND owner_uid = $2` (rowCount 0 means 404) | `Todo.destroy({ where: { id, owner_uid } })` (returns 0 means 404) |
-
-Note how SQL lets complete and delete become **one atomic statement** instead of read then write.
-
-> **Roman Urdu Tip:** Har operation teen zabanon mein likh sako: Firestore, SQL, Sequelize. Interview mein SQL pehle likho, phir Sequelize, is se dono ki samajh dikhti hai.
-
-### A9.5 Indexes and transactions for the MVC version
-
-* `todos_owner_created_idx (owner_uid, created_at DESC)` helps list and get one.
-* `users.email UNIQUE` prevents duplicate signups at the database level.
-* **Transaction needed today in Firestore** for complete (read, check, update):
+### A9.4 Transactions, locking and race conditions
 
 ```js
-await getDb().runTransaction(async (tx) => {
-  const snap = await tx.get(docRef);
-  if (!snap.exists) throw notFound(todoId);
-  const updated = markCompleted(snap.data());
-  tx.update(docRef, { is_completed: true, completed_at: updated.completed_at });
+const updated = await sequelize.transaction(async (transaction) => {
+  const row = await Todo.findOne({
+    where: { id: todoId, owner_uid: req.user.uid },
+    transaction,
+    lock: transaction.LOCK.UPDATE,        // SELECT ... FOR UPDATE
+  });
+  if (!row) throw notFound(todoId);       // ROLLBACK
+  const completed = markCompleted(row.toJSON());   // throws if already done -> ROLLBACK
+  await row.update({ is_completed: true, completed_at: completed.completed_at }, { transaction });
+  return row.toJSON();                    // COMMIT
 });
 ```
 
-* **In PostgreSQL**, the single conditional `UPDATE ... RETURNING` above is atomic, no explicit
-  transaction needed. A transaction is needed when one action writes several rows, for example
-  signup creating a user and default todos together.
+* **Managed transaction:** Sequelize commits when the callback returns and rolls back when it throws.
+* **`FOR UPDATE`:** the second request waits for the first to commit, then sees
+  `is_completed = true` and gets 400. Tested: two parallel completes give one 200, one 400.
+* **Duplicate signup** needs no transaction: the UNIQUE index on `users.email` guarantees one
+  winner; the other gets `UniqueConstraintError`, returned as 400.
+* **Delete** is one statement, so it is atomic by itself.
 
-> **Roman Urdu Tip:** "Pehle get, phir update" wala code do requests ek sath aayein to galat
-> ho sakta hai. Firestore mein `runTransaction`, PostgreSQL mein aik conditional UPDATE. Yeh
-> dono hal yaad rakho.
+> **Roman Urdu Tip:** "Pehle parho, phir likho" wala code transaction aur row lock ke baghair do
+> requests mein ghalat ho sakta hai. Mere complete route mein yehi masla `FOR UPDATE` se hal hai.
+
+### A9.5 Indexes and which query they help
+
+| Index | Helps |
+|---|---|
+| `users.email` UNIQUE | login lookup, duplicate signup prevention |
+| `users_google_sub_unique`, `users_github_sub_unique` (partial) | provider login lookup; one account per provider id |
+| `todos_owner_created_idx (owner_uid, created_at)` | `GET /todos` filter + sort, `GET /todos/:id` with owner |
+| `todos_due_reminders_idx` (partial) | the reminder scan |
+| `todos.id`, `users.id` primary keys | token check, get one, update, delete |
+
+> **Roman Urdu Tip:** Index wahan lagao jahan `WHERE` aur `ORDER BY` mein column aata hai.
+> Partial index sirf zaroori rows rakhta hai, isliye chhota aur tez rehta hai.
+
+### A9.6 Migrations vs `sync()`, eager vs lazy, N+1
+
+* **Migrations:** versioned files, reviewed in Git, run with `npm run db:migrate`, undone with
+  `npm run db:migrate:undo`, tracked in the `SequelizeMeta` table. `sync()` guesses and can drop
+  or miss changes; I never call it.
+* **Eager loading:** `Todo.findAll({ include: 'owner' })` gets todos and owners in one JOIN.
+* **Lazy loading:** `user.getTodos()` runs a second query later.
+* **N+1:** looping users and calling `getTodos()` for each is 1 + N queries; fix with `include`.
+  My routes do not have N+1 today because each request reads one user's rows in one query.
+
+> **Roman Urdu Tip:** N+1 pehchaanne ka tareeqa: loop ke andar query. Hal: `include` se aik hi
+> JOIN query. Yeh Sequelize interview ka pakka sawal hai.
+
+### A9.7 Predict the result (practice)
+
+Data: users Sara (2 todos: one open, one done), Ali (0 todos).
+
+1. `SELECT count(*) FROM todos WHERE owner_uid = '<Ali>';` gives **0**.
+2. `DELETE FROM users WHERE id = '<Sara>';` then `SELECT count(*) FROM todos;` gives **0**
+   (ON DELETE CASCADE removed her todos; tested in my run).
+3. `INSERT INTO todos (id, owner_uid, title) VALUES (gen_random_uuid(), '<Sara>', 'ab');`
+   gives an **error**: `todos_title_length` CHECK fails.
+4. `UPDATE todos SET is_completed = true WHERE id = '<open todo>';` gives an **error**:
+   `todos_completed_at_matches` needs `completed_at` too.
+
+> **Roman Urdu Tip:** Output predict karne wale sawalon mein pehle constraints dekho (FK, CHECK,
+> UNIQUE). Aksar "error aayega" hi sahi jawab hota hai.
 
 **Questions:**
 
-1. **[Basic] SQL or NoSQL for the MVC todo app?** SQL fits better: users own todos (a relation),
-   and I want UNIQUE email and a foreign key. Firestore was chosen for quick setup with Firebase.
-2. **[Medium] How would you migrate MVC from Firestore to PostgreSQL?** Create tables with a
-   migration, write a Sequelize version of the 5 operations, export Firestore data and import it,
-   then switch the controller (or better, a repository) to Sequelize.
-3. **[Hard] Firestore `set()` vs `create()` vs `update()`?** `set()` creates or overwrites;
-   `create()` fails if the document exists; `update()` fails if it does not exist. My
-   `POST /todos` uses `set()` with a fresh UUID, so overwrite is practically impossible.
+1. **[Basic] Why PostgreSQL for this app?** Users own todos (a relation), and I want a foreign
+   key, UNIQUE email and CHECK rules enforced by the database.
+2. **[Medium] Migrations or `sync()`? Why?** Migrations: versioned, reviewable, reversible, same
+   result in every environment. `sync()` is guesswork.
+3. **[Medium] How do you stop SQL injection with Sequelize?** Sequelize binds or escapes values;
+   I never build SQL strings from input.
+4. **[Hard] What exactly happens when two completes run at once?** First locks the row with
+   `FOR UPDATE` and commits; second waits, reads `is_completed = true`, `markCompleted` throws,
+   the transaction rolls back, and it returns 400.
+5. **[Hard] Why does a non UUID id return 404 instead of 500?** The `id` column is UUID, so
+   PostgreSQL would reject `"abc"` with an error; `assertValidId()` returns 404 before querying.
 
-> **Roman Urdu Tip:** Migration ka plan hamesha qadam ba qadam batao: tables, models, data
-> export/import, phir switch. Aik dum sab badalne wala jawab risky lagta hai.
+> **Roman Urdu Tip:** Database sawalon mein apne real index aur constraint ke naam lo
+> (`todos_owner_created_idx`, `todos_title_length`). Naam yaad hon to jawab bohat confident lagta hai.
 
 ---
 
 ## A10. Honest MVC code review
 
+### Fixed in the PostgreSQL rewrite
+
+| Old problem | Fix now in code |
+|---|---|
+| No auth on todo routes | `requireAuth` middleware on the whole todo router |
+| Todos had no owner | `owner_uid` FK + every query filters by it |
+| Complete race (both 200) | transaction + `FOR UPDATE` |
+| `cors()` open to all | `cors({ origin: settings.corsOrigins })` |
+| Sync password hashing | async `pbkdf2` in `security.js` |
+| No database constraints | FK, UNIQUE, CHECK constraints in migrations |
+| Raw provider errors to clients | friendly `AuthError` messages |
+| 101 character `display_name` gave a 500 (column is `VARCHAR(100)`) | Zod `z.string().trim().max(100)` in `authViews.js`, now a 422 (found by testing) |
+
+> **Roman Urdu Tip:** Purani kami aur us ka fix saath bolo: "pehle auth nahi thi, ab `requireAuth` aur `owner_uid` hai". Is se tumhari seekhne ki raftaar dikhti hai.
+
+### Still open
+
 | # | Severity | Finding | Where | Fix |
 |---|---|---|---|---|
-| 1 | High | No authentication or ownership on any todo route | `backend/MVC/src/controllers/todoController.js` | Auth middleware with `getAuth().verifyIdToken()`, store and filter by `owner_uid` |
-| 2 | Medium | `cors()` allows every origin | `backend/MVC/server.js` | `cors({ origin: ['http://127.0.0.1:5173'] })` |
-| 3 | Medium | Complete is read then update, not atomic (lost update) | `router.patch('/:todoId/complete')` | `runTransaction` (A9.5) |
-| 4 | Medium | No pagination; `GET /todos` reads the whole collection | `router.get('/')` | `orderBy('created_at', 'desc').limit(n).startAfter(cursor)` |
-| 5 | Medium | Controller does HTTP + rules + database + logging (SRP) | `todoController.js` | Service and repository (A8) |
-| 6 | Medium | No tests; `server.js` connects and listens on import, so Supertest cannot import the app | `server.js` | Move app creation to `src/app.js`, keep `listen()` in `server.js`, add Jest |
-| 7 | Low | Same title rule gives 422 or 400 depending on spaces | `todoViews.js` vs `todoModel.js` `validateTitle()` | `z.string().trim().min(3).max(120)` |
-| 8 | Low | Personal data in logs (email, name, password length) | `authController.js`, `userModel.js` | Log a user id only; never log password length |
-| 9 | Low | Raw Firebase error messages returned to clients | `userModel.js` `createUserInFirebase()` | Map known codes (`auth/email-already-exists`) to friendly messages; generic message otherwise |
-| 10 | Low | `TodoNotFoundError` defined but unused | `todoModel.js` | Use it from a service, or delete it |
-| 11 | Low | Signup returns a custom token that this API never verifies | `userModel.js` | Document the client flow or verify Firebase ID tokens on todo routes |
-| 12 | Low | No helmet, no rate limiting on signup | `server.js` | `helmet()`, `express-rate-limit` |
+| 1 | Medium | No rate limiting on `/auth/login` and `/auth/signup` | `server.js` | `express-rate-limit` |
+| 2 | Medium | No pagination on `GET /todos` | `todoController.js` | `limit` + cursor (A7) |
+| 3 | Medium | No committed automated tests | repo | Jest + Supertest (A12) |
+| 4 | Medium | Controller mixes HTTP, Sequelize and transactions (SRP, DIP) | `todoController.js` | service + repository (A8) |
+| 5 | Low | A reminder that keeps failing (for example a bad address) is retried on every scan forever | `reminderJob.js` | add `reminder_attempts` and stop after N |
+| 6 | Low | Reminder job runs inside the API; several API instances would scan twice (the idempotency key limits duplicates) | `server.js`, `reminderJob.js` | one worker process, or `FOR UPDATE SKIP LOCKED` |
+| 7 | Low | No helmet security headers | `server.js` | `app.use(helmet())` |
+| 8 | Low | `server.js` connects and listens on import, so Supertest cannot import the app | `server.js` | move app creation to `src/app.js` |
+| 9 | Low | Session lost on page refresh (frontend keeps the token in memory) | `frontend/src/features/auth/authSession.js` | refresh token in an httpOnly cookie |
+| 10 | Low | Zod checks title length before trim, the model after, so `"   ab   "` gives 400 but `"ab"` gives 422 | `todoViews.js` | `z.string().trim().min(3).max(120)` |
 
-> **Roman Urdu Tip:** Review table mein se teen points pakke yaad rakho: auth missing, complete atomic nahi, pagination nahi. Har aik ke sath file ka naam aur fix bolo.
+> **Roman Urdu Tip:** Baqi kamiyan maan lena kamzori nahi. Har aik ke sath fix batao, jaise rate limit ke liye `express-rate-limit`. Yeh senior engineer wali soch hai.
 
 ### 5 MVC improvements I can speak about confidently
 
-1. **Add authentication and ownership** (finding 1): verify Firebase ID tokens in a middleware,
-   save `owner_uid`, filter every query.
-2. **Make complete atomic** with a Firestore transaction (or a conditional SQL UPDATE).
-3. **Add pagination** with `orderBy` + `limit` + `startAfter`.
-4. **Extract a service and a repository** so the controller only handles HTTP and tests can
-   use a fake repository.
-5. **Separate `app.js` from `server.js` and add Jest + Supertest tests.**
+1. **Rate limiting** on `/auth` (finding 1).
+2. **Cursor pagination** with the existing `(owner_uid, created_at)` index (finding 2).
+3. **Limit failed reminder retries** with a `reminder_attempts` column (finding 5).
+4. **Service + repository refactor** so controllers only handle HTTP (finding 4).
+5. **Committed Jest + Supertest tests** after splitting `src/app.js` (findings 3 and 8).
 
-> **Roman Urdu Tip:** MVC code review mein pehla point hamesha "auth missing" ho, kyunke woh
-> sab se khatarnak hai. Severity ke hisaab se bolna senior engineer wali soch hai.
+> **Roman Urdu Tip:** Pehle batao kya theek kiya (auth, ownership, race), phir kya baqi hai
+> (rate limit, pagination, tests). Is se interviewer ko tumhara safar aur imaandari dono dikhte hain.
 
 ---
 
 ## A11. 25 MVC interview questions
 
-1. **[Basic] What is MVC?** A pattern that splits an app into Model (data and rules), View
-   (what the client sees) and Controller (handles requests and coordinates). In my API the
-   view is the JSON contract in `src/views/`.
+1. **[Basic] What is MVC in your project?** Model = Sequelize models + rule functions, View =
+   Zod schemas + `todoResponse`, Controller = Express routers.
+2. **[Basic] Which port and database?** Port 8001, PostgreSQL through Sequelize.
+3. **[Basic] How does the frontend reach the API?** Axios in `frontend/src/api/client.js` with
+   `VITE_API_URL=http://127.0.0.1:8001`, adding the Bearer token in an interceptor.
+4. **[Basic] How do you create the tables?** `npm run db:migrate` runs the two migrations.
+5. **[Basic] What is in your JWT?** `sub` (user id), `email`, `iat`, `exp`; HS256 with
+   `AUTH_TOKEN_SECRET`.
+6. **[Basic] How are passwords stored?** `salt:hash` with PBKDF2 SHA256, 120,000 iterations.
+7. **[Basic] What status codes do you return?** 200, 201, 204, 400, 401, 404, 422, 500.
+8. **[Medium] How does `requireAuth` work?** Reads the Bearer token, `readToken()` checks
+   signature and expiry, `findUserForToken()` checks the user exists, sets `req.user`.
+9. **[Medium] How do you stop one user reading another's todos?** `owner_uid: req.user.uid` in
+   every `findAll`, `findOne` and `destroy`; another user's id returns 404.
+10. **[Medium] Why 404 and not 403 for another user's todo?** It hides whether the id exists.
+11. **[Medium] How do you prevent duplicate emails?** UNIQUE index; `UniqueConstraintError`
+    becomes 400 "This email is already registered."
+12. **[Medium] What does `buildReminder` check?** Valid option; reminder needs a due date; due
+    date in the future; reminder in the future and before due; dates must have a timezone.
+13. **[Medium] How does the reminder job avoid sending twice?** Marks `reminder_sent_at` only
+    after success, a `running` flag prevents overlap, and Resend gets an idempotency key.
+14. **[Medium] Why `MVC_DATABASE_URL` instead of `POSTGRESQL_URL`?** A Windows variable
+    `POSTGRESQL_URL` pointed at the DDD database, and dotenv does not override existing variables.
+15. **[Medium] Why are `migrations/` and `src/db/` separate?** CLI build time files (`.cjs`) vs
+    the runtime connection (ES module).
+16. **[Medium] What does `todoResponse` hide?** `reminder_email`; only 11 public fields leave the server.
+17. **[Medium] How does Google login avoid account takeover?** It links an existing password
+    account only if the email is Gmail or a Workspace domain.
+18. **[Hard] Walk through two parallel complete requests.** Transaction 1 locks the row with
+    `FOR UPDATE` and commits; transaction 2 waits, then sees it completed, rolls back, 400.
+19. **[Hard] What happens when a user is deleted?** `ON DELETE CASCADE` removes their todos, and
+    their still valid token gets 401 "This account no longer exists".
+20. **[Hard] How would you scale this to 100,000 users?** Pagination, rate limiting, several
+    stateless API instances behind a load balancer, RDS with a connection pool or RDS Proxy, a
+    separate reminder worker, and Redis cache for hot lists.
+21. **[Hard] What does Sequelize send for `Todo.destroy({ where: { id, owner_uid } })`?**
+    `DELETE FROM "todos" WHERE "id" = '...' AND "owner_uid" = '...'`, and returns the row count.
+22. **[Hard] Why does `Todo.create` use `$1` but `findOne` shows quoted values in the log?**
+    Inserts use bound parameters; selects embed values that Sequelize escapes. Both are safe.
+23. **[Hard] How would you make the reminder job safe with two servers?** Run it in one worker,
+    or select with `FOR UPDATE SKIP LOCKED` inside a transaction.
+24. **[Hard] What would you test first?** `todoModel.js` rules (no database), then routes with
+    Supertest against a test database created by migrations.
+25. **[Hard] MVC or DDD for a new job project?** MVC with a service layer for a small CRUD app;
+    DDD when rules and adapters grow.
 
-2. **[Basic] What is the "View" in a REST API with no HTML?** The request and response
-   contract: `CreateTodoRequest` (Zod) and `todoResponse()` in `todoViews.js`.
-
-3. **[Basic] Which port and entry file?** `server.js`, port 8001 (`MVC_PORT` can change it).
-
-4. **[Basic] How do you run and test it?** `npm run dev` in `backend/MVC`, then the Postman
-   collection `postman/mvc-api.postman_collection.json`.
-
-5. **[Basic] What does `createTodoObject` do?** Trims and validates the title, normalizes
-   priority to uppercase, creates a UUID and timestamps, and returns a plain object.
-
-6. **[Basic] What status codes does the MVC API use?** 200, 201, 204, 400, 404, 422, 500.
-
-7. **[Basic] Where is the password stored?** In Firebase Authentication, hashed by Firebase.
-   My code only passes it to `auth.createUser()`.
-
-8. **[Medium] 422 vs 400 in your MVC API?** 422 when Zod rejects the body shape in
-   `parseBody()`; 400 when a model rule fails (`InvalidTitleError`, `TodoAlreadyCompletedError`)
-   or Firebase rejects signup.
-
-9. **[Medium] Why does `markCompleted` return a new object?** Immutability: the original stays
-   unchanged, the function has no side effects, and it is easy to test.
-
-10. **[Medium] How do you get the Firestore client inside a controller?** `getDb()` from
-    `firebase.js`, wrapped in the `collection()` helper. It throws if `connectDb()` has not run.
-
-11. **[Medium] Why `getApps().length === 0` in `connectDb()`?** Firebase apps must be
-    initialized once; with `node --watch` or repeated calls a second `initializeApp` would throw.
-
-12. **[Medium] How are unknown fields in the body handled?** Zod `z.object` strips them, so only
-    `title` and `priority` reach the model.
-
-13. **[Medium] What happens on `GET /todos/abc` if `abc` does not exist?** `doc.exists` is
-    false, `notFound(todoId)` creates `HttpError(404, "Todo with ID 'abc' was not found.")`.
-
-14. **[Medium] Why is the frontend not using the MVC API?** It needs `/auth/login`, Google and
-    GitHub login, and Bearer tokens, which only the DDD API provides. The MVC API is a simpler
-    comparison backend tested with Postman.
-
-15. **[Medium] What does the error handler in `server.js` do with invalid JSON?** `express.json()`
-    raises an error with `type === 'entity.parse.failed'`; the handler returns 422.
-
-16. **[Medium] Why top level await in `server.js`?** ES modules allow it; it makes sure Firestore
-    is connected before `app.listen()`.
-
-17. **[Medium] Where would you add authentication?** A middleware before the todo router:
-    read `Authorization: Bearer <idToken>`, call `getAuth().verifyIdToken()`, set `req.user`.
-
-18. **[Hard] What if two clients complete the same todo at the same time?** Both read
-    `is_completed: false`, both pass `markCompleted`, both update: last write wins and both
-    get 200. Fix with `runTransaction` so the second one sees `true` and gets 400.
-
-19. **[Hard] Is `DELETE` safe from races?** It reads then deletes. If two deletes race, both may
-    see the document and both return 204; the result is still deleted, so it is harmless here.
-
-20. **[Hard] How would you scale the MVC API to 100,000 users?** Add auth and ownership,
-    pagination, an index on owner and date, run several instances behind a load balancer
-    (the API is stateless), restrict CORS, rate limit, and move to PostgreSQL if relations grow.
-
-21. **[Hard] How would you make the MVC API testable?** Split `src/app.js` (builds the app) from
-    `server.js` (connects and listens), inject a repository, then test the model with Jest and
-    routes with Supertest and a fake repository.
-
-22. **[Hard] What does `todoResponse` protect against?** Leaking internal fields: only the six
-    public fields are sent, even if the document later gets extra fields like `owner_uid`.
-
-23. **[Hard] MVC vs DDD for this app: which would you choose at work?** MVC for a small CRUD
-    service with simple rules and one database; DDD when rules grow, several adapters are needed,
-    or many developers work on it. I would start with MVC plus a service layer.
-
-24. **[Hard] Why is `cors()` with no options risky?** Any website can make the user's browser
-    call the API and read responses. With no auth that already means anyone; once auth exists,
-    origins must be restricted.
-
-25. **[Hard] What would you change first if you had one day?** Auth middleware with ownership,
-    then the transaction for complete, then pagination, then tests.
-
-> **Roman Urdu Tip:** MVC ke sawalon mein har jawab ke sath file ka naam lo: `server.js`,
-> `todoController.js`, `todoModel.js`, `todoViews.js`, `firebase.js`. Paanch file names pakke
-> yaad hon to har sawal ka example tayyar hai.
+> **Roman Urdu Tip:** Har jawab mein aik file ka naam lo: `requireAuth.js`, `todoController.js`,
+> `userModel.js`, `reminderJob.js`, `migrations/`. File ka naam lena dikhata hai kaam tumhara hai.
 
 ---
 
@@ -888,80 +887,19 @@ Do these on a practice branch. Until done, they are **DO NOT CLAIM**.
 
 | # | Task | Files | Expected result |
 |---|---|---|---|
-| 1 | Auth middleware with Firebase ID tokens + `owner_uid` | new `backend/MVC/src/middleware/requireAuth.js`, `todoController.js` | No token: 401; user B cannot see user A's todos |
-| 2 | Pagination: `GET /todos?limit=10&startAfter=<id>` | `todoController.js` | `{ items, nextCursor }` |
-| 3 | Atomic complete with `runTransaction` | `todoController.js` | Two parallel PATCH calls: one 200, one 400 |
-| 4 | `.trim()` in the Zod title schema | `todoViews.js` | `"   ab   "` returns 422 like `"ab"` |
-| 5 | Split `src/app.js` from `server.js` | `server.js`, new `src/app.js` | Supertest can import the app |
-| 6 | Service + repository refactor (A8) | new `src/services/`, `src/repositories/` | Controller routes are 1 to 3 lines |
-| 7 | Restrict CORS and add helmet | `server.js` | Other origins blocked; security headers present |
-| 8 | Remove email and password length from logs | `authController.js`, `userModel.js` | Logs show only uid |
+| 1 | Rate limit `/auth/login` | `server.js` | 6th fast attempt returns 429 |
+| 2 | Cursor pagination on `GET /todos` | `todoController.js` | `{ items, nextCursor }` |
+| 3 | Title `.trim()` in the Zod schema | `todoViews.js` | `"   ab   "` returns 422 like `"ab"` |
+| 4 | Split `src/app.js` from `server.js` | `server.js`, new `src/app.js` | Supertest can import the app |
+| 5 | Service + repository refactor | new `src/services/`, `src/repositories/` | Controllers are 1 to 3 lines |
+| 6 | `reminder_attempts` column (new migration) | new migration, `reminderJob.js` | Stops after 5 failures |
+| 7 | `PATCH /todos/:id` to edit title and priority | `todoController.js`, `todoViews.js` | Partial update with validation |
+| 8 | `helmet()` | `server.js` | Security headers present |
 
-> **Roman Urdu Tip:** In 8 tasks mein se kam az kam 3 interview se pehle karo: auth middleware, `.trim()` fix, aur `app.js` alag karna. Kiya hua kaam sab se mazboot jawab hai.
+> **Roman Urdu Tip:** In mein se 2 ya 3 interview se pehle karo (rate limit, title trim,
+> pagination). Phir sach mein keh sakte ho "maine add kiya".
 
-### A12.2 TypeScript inside MVC (gap: Not used)
-
-Convert the model first; it has no framework code.
-
-```powershell
-cd backend\MVC
-npm install -D typescript tsx @types/node @types/express
-npx tsc --init
-git mv src/models/todoModel.js src/models/todoModel.ts
-```
-
-```ts
-// backend/MVC/src/models/todoModel.ts
-export type Priority = 'LOW' | 'MEDIUM' | 'HIGH';
-export interface TodoRecord {
-  id: string; title: string; priority: Priority;
-  is_completed: boolean; created_at: string; completed_at: string | null;
-}
-export function markCompleted(todo: TodoRecord): TodoRecord {
-  if (todo.is_completed) throw new TodoAlreadyCompletedError(`Todo with ID '${todo.id}' is already completed.`);
-  return { ...todo, is_completed: true, completed_at: new Date().toISOString() };
-}
-```
-
-Use `"module": "NodeNext"`, `"strict": true`, `"allowJs": true`, `"noEmit": true` in
-`tsconfig.json`; run with `"dev": "tsx watch server.js"` and check with `npx tsc`.
-
-> **Roman Urdu Tip:** Pehle model file TypeScript mein badlo, kyunke us mein Express ya
-> Firebase nahi. Aik file kamyab ho jaye to interview mein sach mein bol sakte ho "maine
-> TypeScript migration shuru ki".
-
-### A12.3 PostgreSQL + Sequelize inside MVC (gap: Not used in MVC)
-
-```powershell
-cd backend\MVC
-npm install sequelize pg
-```
-
-1. Add `backend/MVC/src/db/sequelize.js` with the models from A9.3.
-2. Create the tables with a migration (Section 11.2 shows the `.sequelizerc` + `.cjs` setup) or,
-   for a first practice run only, `await sequelize.sync()` on an empty practice database.
-3. Replace Firestore calls in `todoController.js` with the Sequelize column of A9.4:
-
-```js
-// create
-const created = await Todo.create({ ...createTodoObject(body.title, body.priority), owner_uid: req.user.uid });
-res.status(201).json(todoResponse(created.toJSON()));
-
-// complete (atomic)
-const [count, rows] = await Todo.update(
-  { is_completed: true, completed_at: new Date() },
-  { where: { id: req.params.todoId, owner_uid: req.user.uid, is_completed: false }, returning: true },
-);
-if (count === 0) throw new HttpError(400, 'Todo was not found or is already completed.');
-res.json(todoResponse(rows[0].toJSON()));
-```
-
-4. Set `POSTGRESQL_URL` in the environment and test with the Postman collection.
-
-> **Roman Urdu Tip:** MVC mein Sequelize lagana sab se kaam ka upgrade hai, kyunke job mein
-> PostgreSQL + Sequelize maanga gaya hai. 2 se 3 ghante lagao, phir yeh tumhara asli tajurba hoga.
-
-### A12.4 Tests inside MVC (gap: Not used)
+### A12.2 Tests inside MVC (gap: not committed)
 
 ```powershell
 cd backend\MVC
@@ -972,29 +910,56 @@ npm install -D jest supertest
 
 ```js
 // backend/MVC/test/todoModel.test.js
-import { createTodoObject, markCompleted, InvalidTitleError, TodoAlreadyCompletedError } from '../src/models/todoModel.js';
+import { createTodoObject, markCompleted, InvalidTitleError, InvalidReminderError, TodoAlreadyCompletedError }
+  from '../src/models/todoModel.js';
 
-test('createTodoObject trims and uppercases', () => {
-  const todo = createTodoObject('  Learn MVC  ', 'high');
+const base = { ownerUid: '00000000-0000-4000-8000-000000000001', ownerEmail: 'sara@example.com' };
+
+test('trims title and uppercases priority', () => {
+  const todo = createTodoObject({ ...base, title: '  Learn MVC  ', priority: 'high' });
   expect(todo.title).toBe('Learn MVC');
   expect(todo.priority).toBe('HIGH');
-  expect(todo.is_completed).toBe(false);
 });
-test('short title is rejected', () => { expect(() => createTodoObject('ab')).toThrow(InvalidTitleError); });
-test('markCompleted works once and does not mutate', () => {
-  const todo = createTodoObject('Write tests');
+test('short title is rejected', () => {
+  expect(() => createTodoObject({ ...base, title: 'ab' })).toThrow(InvalidTitleError);
+});
+test('reminder needs a due date', () => {
+  expect(() => createTodoObject({ ...base, title: 'Task', reminderOption: '1_DAY' })).toThrow(InvalidReminderError);
+});
+test('complete once, without mutating', () => {
+  const todo = createTodoObject({ ...base, title: 'Write tests' });
   const done = markCompleted(todo);
   expect(todo.is_completed).toBe(false);
-  expect(done.is_completed).toBe(true);
   expect(() => markCompleted(done)).toThrow(TodoAlreadyCompletedError);
 });
 ```
 
-These need no Firestore, so they run anywhere, including CI.
+> **Roman Urdu Tip:** Model tests ko database nahi chahiye, isliye pehle yahi likho. Chaar test
+> chal gaye to interview mein "maine unit tests likhe" sach ho jayega.
 
-> **Roman Urdu Tip:** Model tests ko Firestore ki zaroorat nahi, isliye yeh sab se aasaan shuruaat hai. Teen test likh kar `npm test` chalao, phir bolo "maine apne MVC model ke unit tests likhe".
+### A12.3 TypeScript inside MVC (gap: Not used)
 
-### A12.5 Docker and CI for MVC (gap: Not used)
+Start with `src/models/todoModel.js` (no Express, no Sequelize):
+
+```ts
+export type Priority = 'LOW' | 'MEDIUM' | 'HIGH';
+export type ReminderOption = 'NONE' | '1_MINUTE' | '1_HOUR' | '1_DAY' | '3_DAYS' | 'CUSTOM';
+export interface NewTodoInput {
+  title: string; priority?: string; ownerUid: string; ownerEmail: string;
+  dueAt?: string | null; reminderOption?: string; customReminderAt?: string | null;
+}
+export function createTodoObject(input: NewTodoInput): TodoRow { /* same logic */ }
+```
+
+`npm install -D typescript tsx @types/node @types/express`, `tsconfig.json` with
+`"module": "NodeNext"`, `"strict": true`, `"allowJs": true`, `"noEmit": true`; run
+`"dev": "tsx watch server.js"` and check with `npx tsc`. Sequelize models can be typed later
+with `InferAttributes`/`InferCreationAttributes`.
+
+> **Roman Urdu Tip:** TypeScript dheere dheere: `allowJs` se purani files chalti rahengi, tum
+> aik aik file badlo. Pehli file woh lo jis mein framework na ho.
+
+### A12.4 Docker, CI and AWS for MVC (gap: Not used)
 
 ```dockerfile
 # backend/MVC/Dockerfile (proposed)
@@ -1002,27 +967,22 @@ FROM node:20-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
-COPY server.js ./
+COPY server.js sequelize.config.cjs .sequelizerc ./
+COPY migrations ./migrations
 COPY src ./src
 ENV MVC_HOST=0.0.0.0
 EXPOSE 8001
-CMD ["node", "server.js"]
+CMD ["sh", "-c", "npx sequelize-cli db:migrate && node server.js"]
 ```
 
-Mount or inject Firebase credentials at runtime (`FIREBASE_CREDENTIALS_PATH`); never copy
-`serviceAccountKey.json` into the image. Add a GitHub Actions job that runs `npm ci` and
-`npm test` in `backend/MVC` (template in Section 11.4).
+`sequelize-cli` is a devDependency, so for this image either move it to `dependencies` or run
+migrations as a separate CI step. Secrets come from environment variables at runtime, never
+copied into the image. AWS plan: ECS or EC2 for the API, **RDS PostgreSQL** for
+`MVC_DATABASE_URL`, Secrets Manager for `AUTH_TOKEN_SECRET` and API keys, S3 + CloudFront for the
+frontend with `VITE_API_URL` set to the API URL. **DO NOT CLAIM** until done.
 
-> **Roman Urdu Tip:** Docker image mein kabhi secret file copy mat karo. Credentials runtime par do, image har jagah share ho sakti hai.
-
-### A12.6 AWS for MVC (gap: Not used)
-
-Same plan as Section 4h: EC2 or ECS for `server.js` on port 8001, Firebase credentials from
-Secrets Manager, and if moved to PostgreSQL, RDS. **DO NOT CLAIM** until done.
-
-> **Roman Urdu Tip:** Gap upgrades ka order: pehle tests (sab se aasaan), phir Sequelize (job
-> ki zaroorat), phir TypeScript, phir Docker aur CI. Har aik ke baad commit karo, yeh tumhara
-> saboot banega.
+> **Roman Urdu Tip:** Deployment mein migration ka step mat bhoolo: naya code chalne se pehle
+> `db:migrate`. Yeh baat batane se lagta hai tumne asal deployment socha hai.
 
 ---
 
@@ -1032,101 +992,96 @@ Secrets Manager, and if moved to PostgreSQL, RDS. **DO NOT CLAIM** until done.
 
 | Step | MVC (`backend/MVC`) | DDD (`backend/DDD`) |
 |---|---|---|
-| Route | `router.patch('/:todoId/complete')` in `todoController.js` | `router.patch('/:todoId/complete', controller.complete)` in `presentation/routers/todos.js` |
-| Auth | none | `currentUser` middleware sets `req.user` |
-| Workflow | inside the route handler | `TodoService.complete()` in `application/todoService.js` |
-| Rule | `markCompleted(todo)` function in `todoModel.js` | `TodoItem.complete()` method in `domain/todo.js` |
-| Database | `docRef.get()` and `docRef.update()` directly | `repository.getById()` and `repository.save()` (Postgres, Mongo or Firestore) |
-| Error mapping | in the route (`TodoAlreadyCompletedError` to 400) | in the controller (`TodoNotFoundError` to 404, `DomainError` to 400) |
-| Files touched | 3 (`todoController.js`, `todoModel.js`, `todoViews.js`) | 6+ (router, controller, service, entity, repository, dto) |
+| Auth | `router.use(requireAuth)` | `router.use(currentUser(authService))` |
+| Workflow | in the route handler | `TodoService.complete()` |
+| Rule | `markCompleted()` function | `TodoItem.complete()` method |
+| Database | Sequelize `findOne({ lock })` + `row.update()` in `sequelize.transaction()` | `repository.getById()` + `repository.save()` (raw SQL, Mongo or Firestore) |
+| Race safety | transaction + `FOR UPDATE` | read then upsert (no lock) |
+| Files touched | `todoController.js`, `todoModel.js`, `Todo.js`, `todoViews.js` | router, controller, service, entity, repository, dto |
 
 **When MVC wins:** small CRUD app, one database, simple rules, fast delivery.
 **When DDD wins:** complex rules, several databases or adapters, long life, many developers.
 
-> **Roman Urdu Tip:** "MVC ya DDD?" ka best jawab: "depend karta hai", phir wajah do: size,
-> rules ki complexity, team. Aur apna example: chhoti todo app ke liye MVC kaafi hai.
+> **Roman Urdu Tip:** "MVC ya DDD?" ka best jawab: "depend karta hai", phir wajah: size, rules
+> ki complexity, team. Aur dilchasp baat: race condition ka hal mere MVC mein DDD se behtar hai.
 
 ---
 
 ## A14. 8 MVC trick questions
 
-**1. [Medium]** `POST /todos` with `{ "title": "   ab   " }`. Status?
+**1. [Medium]** `POST /todos` with `{ "title": "   ab   " }` and a valid token. Status?
 A) 422  B) **400**  C) 201  D) 500
-**B.** Zod sees 8 characters and passes; `validateTitle()` trims to `ab` and throws
-`InvalidTitleError`, mapped to 400. A would happen for `"ab"`. C ignores the model rule. D: the
-error is caught and mapped.
+**B.** Zod sees 8 characters; `validateTitle()` trims to `ab` and throws, mapped to 400.
 
-**2. [Medium]** `POST /todos` with `{ "title": "Valid", "priority": "urgent" }`. Status?
-A) 201 with priority urgent  B) 422  C) **400**  D) 201 with MEDIUM
-**C.** The schema accepts any string; `createTodoObject` finds no `Priority['URGENT']` and throws
-`InvalidPriorityError`. B would need an enum in Zod. A and D ignore the model check.
+**2. [Medium]** User B sends `DELETE /todos/<A's todo id>` with B's token.
+A) 204  B) 403  C) **404**  D) 401
+**C.** `Todo.destroy({ where: { id, owner_uid: B } })` deletes 0 rows, so 404.
 
-**3. [Basic]** `GET /todos` returns todos of which users?
-A) Only mine  B) **All users**  C) None without a token  D) Only completed
-**B.** No auth and no owner filter: `collection().get()` reads the whole collection.
+**3. [Medium]** `GET /todos/abc` (not a UUID) with a valid token.
+A) 500 database error  B) **404**  C) 422  D) 400
+**B.** `assertValidId()` returns 404 before PostgreSQL sees the value.
 
-**4. [Medium]** What does `markCompleted(todo)` do to the original `todo`?
-A) Sets `is_completed` to true  B) **Nothing; it returns a new object**  C) Deletes it  D) Throws always
-**B.** It returns `{ ...todo, is_completed: true, ... }`. A would be mutation.
+**4. [Hard]** Two parallel `PATCH /todos/:id/complete` for the same open todo.
+A) Both 200  B) **One 200, one 400**  C) Both 400  D) Deadlock error
+**B.** `FOR UPDATE` serializes them; the second sees it completed.
 
-**5. [Hard]** Two `PATCH /todos/:id/complete` requests arrive at the same moment.
-A) One 200, one 400  B) **Usually both 200**  C) Both 400  D) Server crash
-**B.** Both read `is_completed: false` before either writes. A is what a transaction would give.
+**5. [Medium]** Signup with a 101 character `display_name`.
+A) **422**  B) 201 truncated  C) 500  D) 400
+**A.** Zod `.max(100)` matches the `VARCHAR(100)` column. Before I added it, PostgreSQL rejected
+the value and the API returned 500: a bug found by testing.
 
-**6. [Medium]** `express.json()` is removed. `POST /auth/signup` with a valid body returns?
-A) 201  B) 400  C) **422 `email: ...`**  D) 500
-**C.** `req.body` is undefined, `parseBody` validates `{}`, and the first missing field is `email`.
+**6. [Medium]** A Windows variable `POSTGRESQL_URL` exists and `.env` has `MVC_DATABASE_URL`.
+Which database does MVC use?
+A) The Windows one  B) **The `.env` one (`MVC_DATABASE_URL`)**  C) Crashes  D) Both
+**B.** Different names; that is why the rename was made.
 
-**7. [Medium]** A request arrives before `connectDb()` finishes. What happens?
-A) 500 from `getDb()`  B) **It cannot happen; `app.listen()` runs after `await connectDb()`**  C) It waits  D) 503
-**B.** The server is not listening yet, so there is no request. A would happen only if the order
-were reversed.
+**7. [Medium]** A token signed with the DDD backend's secret is sent to MVC.
+A) 200  B) **401**  C) 404  D) 500
+**B.** `jwt.verify` fails with a different secret (tested).
 
-**8. [Hard]** The React app is pointed at port 8001. Does login work?
-A) Yes  B) **No: `/auth/login` does not exist on MVC, so it returns 404**  C) Only Google login  D) Only GitHub
-**B.** MVC has only `/auth/signup`. Google and GitHub endpoints exist only on the DDD API.
+**8. [Hard]** A user is deleted from `users`. What happens to their todos and their token?
+A) Todos stay, token works  B) **Todos deleted by CASCADE, token gets 401**  C) Delete fails  D) Token works until expiry
+**B.** FK `ON DELETE CASCADE`, and `findUserForToken()` cannot find the user.
 
-> **Roman Urdu Tip:** MVC tricks mein teen cheezein check karo: Zod pehle chalta hai ya model?
-> auth hai ya nahi? read aur write ek sath atomic hain ya nahi? Zyada tar jawab inhi mein chhupe hain.
+> **Roman Urdu Tip:** MVC tricks mein chaar cheezein check karo: Zod pehle ya model? owner filter
+> hai? database ka constraint ya lock kya karega? environment variable kahan se aa rahi hai?
 
 ---
 
 ## A15. MVC one page cheat sheet
 
-1. `backend/MVC`: Express 5 + Firebase Admin (Firestore + Firebase Auth), port 8001.
-2. Model: `todoModel.js` (`validateTitle`, `createTodoObject`, `markCompleted`, error classes),
-   `userModel.js` (`createUserInFirebase`).
-3. View: `todoViews.js` (`CreateTodoRequest`, `todoResponse`), `authViews.js`, `httpError.js`
-   (`HttpError`, `parseBody` gives 422).
-4. Controller: `todoController.js` (5 routes), `authController.js` (`POST /auth/signup`).
-5. DB: `firebase.js` (`findCredentialsPath`, `connectDb`, `getDb`, `disconnectDb`), collection `todos`.
-6. `server.js` order: `cors()`, `express.json()`, `GET /`, `/todos`, `/auth`, error handler.
-7. Top level `await connectDb()` before `listen()`; `SIGINT` closes the server and Firestore.
-8. Errors: `{ detail }`; 422 shape, 400 rule, 404 missing, 500 unknown.
-9. `markCompleted` returns a new object (immutable).
-10. Zod checks before trim, model after trim: `"   ab   "` gives 400, `"ab"` gives 422.
-11. Tested with `postman/mvc-api.postman_collection.json` (12 requests, error cases included).
-12. Frontend uses the DDD API, not MVC (no login, no tokens on MVC).
-13. Biggest issue: no auth or owner on todos. Fix: Firebase ID token middleware + `owner_uid`.
-14. Race: complete is read then update; fix with `runTransaction`.
-15. No pagination; fix with `orderBy().limit().startAfter()`.
-16. SRP broken in the controller; fix with service + repository (A8 refactor).
-17. PostgreSQL version: `users`, `todos` with FK, CHECKs, `(owner_uid, created_at DESC)` index.
-18. Sequelize: `User.hasMany(Todo)`, `Todo.belongsTo(User)`, `Todo.update(..., { where: {..., is_completed: false} })`.
-19. **Not used in MVC:** PostgreSQL, Sequelize, TypeScript, tests, auth middleware, helmet, rate limit, AWS.
+1. `backend/MVC`: Express 5 + PostgreSQL (Sequelize), port 8001, used by the React frontend.
+2. Model: `User.js`, `Todo.js` (Sequelize), `todoModel.js` (title, priority, reminder rules), `userModel.js` (accounts).
+3. View: `todoViews.js`, `authViews.js` (Zod, `todoResponse`, `authResponse`), `httpError.js` (`HttpError`, `parseBody` 422).
+4. Controller: `todoController.js` (5 routes), `authController.js` (signup, login, google, github).
+5. `server.js`: CORS (frontend origins), JSON, `/auth`, `/todos`, error handler, `connectDatabase()`, reminder job.
+6. `requireAuth`: Bearer JWT, user must exist, `req.user`; every todo query filters by `owner_uid`.
+7. JWT HS256: `sub`, `email`, `iat`, `exp`. Passwords: async PBKDF2 `salt:hash`.
+8. Tables: `users` (UNIQUE email, partial unique provider ids), `todos` (FK CASCADE, 5 CHECKs, 2 indexes).
+9. Migrations in `migrations/`, CLI config `sequelize.config.cjs`; runtime pool `src/db/sequelize.js`.
+10. Complete = transaction + `FOR UPDATE`: parallel requests give 200 and 400.
+11. Delete = one `DELETE ... WHERE id AND owner_uid`; 0 rows means 404.
+12. Non UUID id returns 404 before querying.
+13. Reminder job: select due, send with Resend + idempotency key, then set `reminder_sent_at`.
+14. Real SQL is commented above every Sequelize call; `LOG_SQL=true` prints it live.
+15. `MVC_DATABASE_URL` avoids the Windows `POSTGRESQL_URL` collision.
+16. Status codes: 201, 204, 400 rule, 401 auth, 404 missing or not yours, 422 shape.
+17. Postman: 14 requests, Signup saves the token.
+18. Open issues: rate limit, pagination, committed tests, service layer, reminder retry limit.
+19. **Not used:** TypeScript, committed tests, helmet, rate limiting, pagination, refresh tokens, Docker, AWS.
 20. MVC vs DDD: MVC for small CRUD; DDD for complex rules and several databases.
 
-> **Roman Urdu Tip:** Interview se pehle yeh 20 lines do dafa parho. Phir Part B ka cheat sheet
-> (Section 10) aik dafa. MVC pehle, DDD baad mein: yahi tumhari priority hai.
+> **Roman Urdu Tip:** Interview se aik ghanta pehle yeh 20 lines do dafa parho, phir Section 10
+> aik dafa. MVC pehle, DDD baad mein: yahi tumhari priority hai.
 
 ---
 
 # PART B: WHOLE PROJECT (FRONTEND, DDD BACKEND, WEAK AREAS)
 
-Part B covers the full project. The React frontend works with the DDD backend, and the topics
-here (async JavaScript, React, Redux, SQL, DSA, TypeScript, AWS, backend concepts) apply to
-the MVC backend too. Wherever Part B uses a DDD file as the example, the MVC equivalent is in
-Part A.
+Part B covers the full project: the React frontend (which now runs on the MVC backend), the DDD
+comparison backend, and the general topics (async JavaScript, React, Redux, SQL, DSA,
+TypeScript, AWS, backend concepts). Many Part B examples use DDD files; the current MVC
+equivalent of every backend topic is in Part A, and Part A is the source of truth for MVC.
 
 > **Roman Urdu Tip:** Part A tumhara main hathiyar hai, Part B us ke aas paas ka ilm. Agar
 > interviewer DDD ya frontend poochay to Part B, warna MVC se hi jawab do.
@@ -1148,8 +1103,9 @@ Part A.
 * A background **scheduler** sends reminder emails through **Resend**.
 * The same backend can run on **PostgreSQL**, **MongoDB** or **Firestore**, chosen by one
   environment variable, `DATABASE`.
-* A second, smaller backend (`backend/MVC`) implements the same todo idea with the classic
-  MVC pattern so the two architectures can be compared.
+* The **main backend** (`backend/MVC`, port 8001) uses the classic MVC pattern with
+  PostgreSQL + Sequelize, and the frontend runs on it (Part A). The DDD backend (port 8000)
+  implements the same API with layers and three databases, for comparison.
 
 Users: individual people managing personal tasks. There are no roles (no admin).
 
@@ -1178,11 +1134,12 @@ Users: individual people managing personal tasks. There are no roles (no admin).
 | SQL database | PostgreSQL via `pg` (raw SQL, no ORM) | `backend/DDD/src/infrastructure/postgresql/` |
 | NoSQL databases | MongoDB driver, Firestore REST | `backend/DDD/src/infrastructure/mongodb/`, `.../firestore/` |
 | Email | Resend SDK | `backend/DDD/src/infrastructure/resendEmailSender.js` |
-| MVC backend database | Firebase Admin SDK (Firestore, Firebase Auth) | `backend/MVC/src/db/firebase.js` |
+| MVC backend database (main) | PostgreSQL via the Sequelize ORM, with migrations | `backend/MVC/src/db/sequelize.js`, `backend/MVC/migrations/` |
 | API testing | Postman collections | `postman/ddd-api.postman_collection.json` |
 
-**Not used in this project:** TypeScript, Sequelize, React Router, Docker, AWS, CI/CD,
-automated tests (Jest, Supertest), helmet, rate limiting.
+**Not used in this project:** TypeScript, React Router, Docker, AWS, CI/CD, committed
+automated tests (Jest, Supertest), helmet, rate limiting. (Sequelize **is** used, in the MVC
+backend; the DDD backend uses raw SQL.)
 
 > **Roman Urdu Tip:** Jab interviewer poochay "stack kya hai", to layer by layer bolo:
 > frontend, state, API, backend, database, auth, email. Organized jawab confident lagta hai.
@@ -1200,7 +1157,7 @@ Cloudpacer-Internship/
 |   |-- src/components/       UI components (forms, list, items, modal, toast)
 |   `-- src/hooks/            Custom hook useKeyboardShortcuts
 |-- backend/
-|   |-- DDD/                  Main Express API (port 8000), layered architecture
+|   |-- DDD/                  Comparison Express API (port 8000), layered architecture
 |   |   |-- server.js         Entry: load settings, start server and scheduler
 |   |   `-- src/
 |   |       |-- app.js        Composition root: wires everything together
@@ -1210,7 +1167,7 @@ Cloudpacer-Internship/
 |   |       |-- application/  Use cases (TodoService, AuthService, ReminderService)
 |   |       |-- infrastructure/ Databases, JWT, hashing, Google, GitHub, Resend
 |   |       `-- presentation/ Routers, controllers, middleware, Zod schemas
-|   `-- MVC/                  Simple comparison API (port 8001), Firestore only
+|   `-- MVC/                  Main API used by the frontend (port 8001), PostgreSQL + Sequelize
 |       |-- server.js
 |       `-- src/ controllers/ models/ views/ db/
 |-- docs/                     Guides (architecture, Google, GitHub, reminders, testing)
@@ -1235,14 +1192,18 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. The DDD API runs on `http://127.0.0.1:8000`.
-Choose the database with `$env:DATABASE = "postgresql"` (or `mongodb`, `firestore`) before
-`npm run dev`. The MVC API runs from `backend\MVC` with `npm run dev` on port 8001.
+Open `http://127.0.0.1:5173`. The frontend uses the **MVC API** on `http://127.0.0.1:8001`
+(`backend\MVC`, `npm run dev`; setup in A2). To try the DDD API instead, run it on port 8000
+with `$env:DATABASE = "postgresql"` (or `mongodb`, `firestore`) and set
+`VITE_API_URL=http://127.0.0.1:8000` in `frontend/.env`.
 
 > **Roman Urdu Tip:** Do terminals chahiye: aik backend, aik frontend. `npm run dev`
 > backend mein `node --watch` chalata hai, yani file save karo to server khud restart.
 
 ## 1.5 Main data flow: "Add task" click to database and back
+
+This trace shows the **DDD** backend. The same click on the **MVC** backend (the one the
+frontend uses now) is traced in A3.
 
 ```text
 [1] AddTodoForm.jsx  handleSubmit()          validates title, builds JSON body
@@ -1293,8 +1254,8 @@ Tailwind. The backend is a Node.js and Express API designed with Domain Driven D
 business rules live in a domain layer and the database sits behind repository interfaces.
 Because of that, the same API runs on PostgreSQL, MongoDB or Firestore by changing one
 environment variable. It has JWT authentication, Google and GitHub login, and a background
-scheduler that sends reminder emails. I also built a small MVC version to compare the two
-architectures."
+scheduler that sends reminder emails. My main backend is the MVC version on PostgreSQL and
+Sequelize, which the frontend uses; this DDD version shows the layered alternative."
 
 > **Roman Urdu Tip:** 30 second pitch mein teen cheezein: kya banaya, kaise banaya (stack),
 > aur kya khaas hai (3 databases, DDD, reminders). Ruk ruk ke, smile ke sath bolo.
@@ -1407,7 +1368,7 @@ Level key: **Strong** (clearly in my code), **Partial** (related work, not the e
 | # | JD responsibility | Where my project proves it | Level | What I can honestly say |
 |---|---|---|---|---|
 | 1 | Build scalable web apps on MERN with TypeScript | React `frontend/src`, Express `backend/DDD/src`, MongoDB adapter `backend/DDD/src/infrastructure/mongodb/` | Partial | "I built a React + Express + MongoDB/PostgreSQL app. It is JavaScript, not TypeScript yet." **DO NOT CLAIM** TypeScript work. |
-| 2 | REST APIs with Node, Express, PostgreSQL, Sequelize | MVC: `backend/MVC/src/controllers/todoController.js`; DDD: `backend/DDD/src/presentation/routers/`, `backend/DDD/src/infrastructure/postgresql/todoRepository.js` | Partial | "I built REST APIs in Express in MVC and DDD styles. The MVC one uses Firestore; the DDD one has a PostgreSQL adapter with raw parameterized SQL using `pg`. I have not used Sequelize in this project." |
+| 2 | REST APIs with Node, Express, PostgreSQL, Sequelize | MVC: `backend/MVC/src/controllers/todoController.js`; DDD: `backend/DDD/src/presentation/routers/`, `backend/DDD/src/infrastructure/postgresql/todoRepository.js` | Strong (new) | "I built REST APIs in Express in MVC and DDD styles. The MVC one uses PostgreSQL through Sequelize models, migrations and a transaction with a row lock; the DDD one uses raw parameterized SQL with `pg`." |
 | 3 | Work with designers, PMs, developers | `docs/` guides, `frontend/README.md` | Partial | "I wrote documentation so others can run and understand it. I could not confirm team collaboration from the code." |
 | 4 | Maintain AWS deployments | none | Not used | "I have not deployed this on AWS. Here is my plan: S3 + CloudFront, ECS or EC2, RDS." **DO NOT CLAIM** AWS experience. |
 | 5 | Clean, documented code | What/When/How comments, `backend/DDD/ARCHITECTURE.md`, ESLint `frontend/eslint.config.js` | Strong | "I follow layer rules written in ARCHITECTURE.md and lint the frontend." |
@@ -1423,17 +1384,17 @@ Level key: **Strong** (clearly in my code), **Partial** (related work, not the e
 
 | # | Skill | Where my project proves it | Level | What I can honestly say |
 |---|---|---|---|---|
-| 1 | Node.js and Express | MVC first: `backend/MVC/server.js`, `backend/MVC/src/controllers/`; then `backend/DDD/src/app.js`, `backend/DDD/src/presentation/middleware/` | Strong (new) | "Two Express 5 APIs: an MVC one with routers, Zod validation and a central error handler on Firestore, and a DDD one that adds JWT auth middleware and three databases." |
+| 1 | Node.js and Express | MVC first: `backend/MVC/server.js`, `backend/MVC/src/controllers/`; then `backend/DDD/src/app.js`, `backend/DDD/src/presentation/middleware/` | Strong (new) | "Two Express 5 APIs: the main MVC one with JWT auth middleware, Zod validation, a central error handler, Sequelize and a reminder job, and a DDD one with layers and three databases." |
 | 2 | ReactJS | `frontend/src/components/`, hooks, Redux Toolkit | Strong | "React 18 with Redux Toolkit, thunks, memoized selectors and a custom hook." |
 | 3 | TypeScript | none | Not used | **DO NOT CLAIM.** "I have not used TypeScript here. I know the basics and my plan is to convert the domain layer first." |
-| 4 | PostgreSQL with Sequelize | PostgreSQL: `postgresql/schema.js`, `todoRepository.js`, `authRepository.js` | Partial | "I used PostgreSQL with raw SQL, upserts, partial indexes and partial unique indexes. Sequelize: not used yet." |
+| 4 | PostgreSQL with Sequelize | MVC: `backend/MVC/src/models/Todo.js`, `backend/MVC/src/models/User.js`, `backend/MVC/migrations/`, transaction in `todoController.js`; DDD: raw SQL in `backend/DDD/src/infrastructure/postgresql/` | Strong (new) | "My main backend uses Sequelize models with associations, migrations, constraints, indexes and a transaction with `FOR UPDATE`. Added recently on a learning branch, so not production experience." |
 | 5 | AWS | none | Not used | **DO NOT CLAIM.** Give the deployment plan in Section 4h. |
 | 6 | RESTful API design | 7 MVC endpoints (A7) and 9 DDD endpoints (Section 4e), status codes 201/204/400/401/404/422 | Strong | "Resource URLs, correct status codes, one error shape `{ detail }` in both APIs." |
 | 7 | Git and collaboration | git history, branches | Partial | "Feature branches and descriptive commits. Code reviews with others: could not confirm." |
 | 8 | Microservices familiarity | layer boundaries, ports | Partial | "I understand the concepts and how I would split my app. Not used in this project." |
 
-> **Roman Urdu Tip:** Table yaad mat karo, bas teen "Not used" yaad rakho: TypeScript, AWS,
-> Sequelize. In teeno ke liye Section 11 ka "honest answer" ratta nahi, samajh ke bolna.
+> **Roman Urdu Tip:** Table yaad mat karo, bas do bare "Not used" yaad rakho: TypeScript aur
+> AWS. Sequelize ab MVC mein use hota hai, lekin naya hai, isliye production ka daawa mat karo. In teeno ke liye Section 11 ka "honest answer" ratta nahi, samajh ke bolna.
 
 ---
 
@@ -1819,8 +1780,7 @@ verifies it, checks the user still exists in the database (`repository.authentic
 sets `req.user`. The owner of a todo always comes from `req.user.uid`, never the body.
 
 **Security headers:** `helmet` is **not used in this project**.
-**CORS:** DDD allows only `CORS_ORIGINS` from `.env`. MVC uses `cors()` with no options, which
-allows every origin.
+**CORS:** both backends allow only `CORS_ORIGINS` from `.env` (MVC: `server.js`, DDD: `app.js`).
 
 > **Roman Urdu Tip:** Middleware ko airport security line ki tarah socho: pehle passport
 > (CORS), phir bag scan (JSON parse), phir boarding pass check (JWT). Agar koi step fail ho,
@@ -1867,7 +1827,7 @@ or call `next()` to pass control. An error middleware has 4 arguments
 * Registering the error handler before routes.
 * Trusting `owner_uid` from the request body.
 * Returning stack traces to the client (my handler returns `Internal Server Error` only).
-* `cors()` open to all origins in production (my MVC backend does this).
+* `cors()` open to all origins in production (my MVC backend did this before the PostgreSQL rewrite).
 
 > **Roman Urdu Tip:** Owner ID kabhi request body se mat lo. User jhoot likh sakta hai. Hamesha verified token (`req.user.uid`) se lo, jaise mere controllers karte hain.
 
@@ -2083,17 +2043,8 @@ copy of your database, and check with `EXPLAIN ANALYZE` that query #1 uses the n
 
 Every error is `{ "detail": "message" }` from `errorHandler.js`.
 
-**MVC API (port 8001)**, `backend/MVC/src/controllers/`
-
-| Method | Path | Auth | Success |
-|---|---|---|---|
-| GET | `/` | No | 200 |
-| POST | `/auth/signup` | No | 201 (Firebase Auth user + custom token) |
-| GET | `/todos` | **No** | 200 all todos of all users |
-| GET | `/todos/:todoId` | **No** | 200 or 404 |
-| POST | `/todos` | **No** | 201 |
-| PATCH | `/todos/:todoId/complete` | **No** | 200 or 400 or 404 |
-| DELETE | `/todos/:todoId` | **No** | 204 or 404 |
+**MVC API (port 8001, used by the frontend):** the same auth and todo endpoints plus
+`GET /todos/:todoId`, all todo routes protected by `requireAuth`. Full table in **A7**.
 
 > **Roman Urdu Tip:** Endpoint table yaad karne ka shortcut: auth ke 4 POST, todos ke 4 (GET, POST, PATCH, DELETE), aur aik health check. Total 9 DDD endpoints.
 
@@ -2114,7 +2065,6 @@ Every error is `{ "detail": "message" }` from `errorHandler.js`.
 | No update of title/priority | DDD API | `PATCH /todos/:id` with partial body |
 | No pagination or filtering on the server | `GET /todos` | `GET /todos?limit=20&cursor=...&status=open` |
 | No versioning | all routes | Prefix `/api/v1` |
-| MVC todos have no auth | `backend/MVC/src/controllers/todoController.js` | Add a JWT middleware and an owner field |
 
 > **Roman Urdu Tip:** REST mein URL "cheez" (noun) batata hai aur method "kaam" (verb).
 > `/todos/5/complete` mein kaam URL mein aa gaya. Interview mein yeh khud point kar do aur
@@ -2174,7 +2124,7 @@ your todo, 404 for another user's.
 
 > **Roman Urdu Tip:** SOLID ke har letter ke liye aik "yahan follow kiya" aur aik "yahan toota" yaad rakho. Toota hua example batana honesty aur samajh dono dikhata hai.
 
-### Small refactor: SRP for the MVC complete route
+### Small refactor: SRP for the MVC complete route (older Firestore version; the current Sequelize refactor is in A8)
 
 ```js
 // BEFORE (backend/MVC/src/controllers/todoController.js, simplified)
@@ -2450,7 +2400,7 @@ Real findings from reading the code. Severity: High, Medium, Low.
 
 | # | Severity | Finding | File and function | Why it matters | Short fix |
 |---|---|---|---|---|---|
-| 1 | High | MVC todo routes have **no authentication** and no owner; anyone can list or delete every todo | `backend/MVC/src/controllers/todoController.js` (all routes) | Data of all users is public | Add JWT middleware, store `owner_uid`, filter by it |
+| 1 | Fixed | MVC todo routes had **no authentication** and no owner | `backend/MVC/src/controllers/todoController.js` | Was public data | **Fixed:** `requireAuth` + `owner_uid` FK and filters (A10) |
 | 2 | High | **Signup race in Firestore**: check then write. Two signups with the same email at the same time both pass the check, and the second `PATCH` overwrites the first account (same document key, the email hash) | `backend/DDD/src/infrastructure/firestore/authRepository.js`, `signup()` | A user can lose their account or password | Create with a precondition: add `?currentDocument.exists=false` to the PATCH URL, treat HTTP 409/400 FAILED_PRECONDITION as "already registered" |
 | 3 | Medium | **No rate limiting** on `/auth/login`, `/auth/signup` | `backend/DDD/src/app.js` | Password brute force | `express-rate-limit`, for example 5 tries per minute per IP |
 | 4 | Medium | **Event loop blocking**: `pbkdf2Sync` with 120,000 iterations | `backend/DDD/src/infrastructure/security.js`, `#derivePasswordHash()` | Every login blocks all other requests while hashing | `promisify(crypto.pbkdf2)` and `await` |
@@ -2459,7 +2409,7 @@ Real findings from reading the code. Severity: High, Medium, Low.
 | 7 | Medium | **No foreign key** from `todos.owner_uid` to `users.id`, and no `owner_uid` index in PostgreSQL | `backend/DDD/src/infrastructure/postgresql/schema.js`, `ensureTodoTable()` | Orphan rows; slow list query on big tables | Add FK and `(owner_uid, created_at DESC)` index |
 | 8 | Medium | **No tests and no CI** | repository | Regressions are found by users | Jest + Supertest + GitHub Actions (Section 11) |
 | 9 | Low | No security headers (`helmet`) | `backend/DDD/src/app.js` | Missing protections like `X-Content-Type-Options` | `app.use(helmet())` |
-| 10 | Low | MVC `cors()` allows all origins | `backend/MVC/server.js` | Any site can call the API from a browser | `cors({ origin: [...] })` |
+| 10 | Fixed | MVC `cors()` allowed all origins | `backend/MVC/server.js` | Any site could call the API | **Fixed:** `cors({ origin: settings.corsOrigins })` |
 | 11 | Low | Provider login select then insert without a transaction | `backend/DDD/src/infrastructure/postgresql/authRepository.js`, `#findOrCreateProviderUser()` | Rare race gives a confusing 401 | `BEGIN/COMMIT` and retry on unique violation |
 | 12 | Low | Startup schema code instead of versioned migrations | `postgresql/schema.js` | Hard to review, roll back, or know the schema version | Sequelize CLI or node-pg-migrate |
 | 13 | Low | Mongo `getByOwner()` is unsorted, Postgres sorts newest first | `backend/DDD/src/infrastructure/mongodb/todoRepository.js` | Same API, different order (UI re-sorts, so hidden) | `.sort({ created_at: -1 })` |
@@ -2467,7 +2417,7 @@ Real findings from reading the code. Severity: High, Medium, Low.
 | 15 | Low | Session lost on page refresh (token only in memory) | `frontend/src/features/auth/authSession.js` | Bad user experience | Refresh token in `httpOnly` cookie |
 | 16 | Low | Reminder scheduler inside the API process | `backend/DDD/server.js`, `ReminderScheduler.start()` | Duplicate scans when scaled to many instances | Separate worker or `FOR UPDATE SKIP LOCKED` |
 
-> **Roman Urdu Tip:** Code review table mein se 3 "High/Medium" points pakke yaad karo: MVC auth missing, Firestore signup race, aur rate limit. Yeh tumhari critical soch dikhate hain.
+> **Roman Urdu Tip:** Code review table mein se 3 "High/Medium" points pakke yaad karo: DDD Firestore signup race, rate limit, aur pagination. MVC ki auth wali kami ab theek ho chuki hai, yeh bhi batao. Yeh tumhari critical soch dikhate hain.
 
 ### 5 improvements I can speak about confidently
 
@@ -2507,7 +2457,7 @@ Real findings from reading the code. Severity: High, Medium, Low.
 
 4. **[Medium] Why DDD instead of plain MVC?**
    I wanted business rules independent of the database. I built both: `backend/MVC` is
-   simpler but its controller mixes HTTP, rules and Firestore; `backend/DDD` keeps rules in
+   simpler but its controller mixes HTTP, rules and Sequelize queries; `backend/DDD` keeps rules in
    `domain/`, so the same rules run on three databases.
 
 5. **[Medium] Isn't DDD over-engineering for a todo app?**
@@ -2661,8 +2611,8 @@ Real findings from reading the code. Severity: High, Medium, Low.
     responses.
 
 37. **[Hard] What security issues does your project still have?**
-    No rate limiting, no helmet, sync hashing, Firestore signup race, and the MVC API has no
-    auth. (Section 5.)
+    No rate limiting, no helmet, sync hashing in DDD, the DDD Firestore signup race, and no
+    pagination. (Section 5 and A10.)
 
 38. **[Medium] How do you manage configuration?**
     `config.js` reads `.env` with dotenv, validates every value, and stops startup with a
@@ -2816,9 +2766,9 @@ O(n log k). Say both in the interview, and say the simple version is fine for sm
 
 ### Day 1: Master the MVC backend (Part A)
 - [ ] Read A1 to A4; open every file in `backend/MVC` and explain it out loud
-- [ ] Run `npm run dev` in `backend/MVC` and send all 12 Postman requests; read the STEP logs
+- [ ] Run `npm run dev` in `backend/MVC` and send all 14 Postman requests; read the STEP logs
 - [ ] Learn the A5 pitches (30 second and 2 minute) and the 3 MVC STAR stories
-- [ ] Do practice task A12.1 #4 (`.trim()` in the Zod title schema) on a practice branch
+- [ ] Do practice task A12.1 #3 (`.trim()` in the Zod title schema) on a practice branch
 - [ ] 2 DSA problems: arrays and hash map
 
 > **Roman Urdu Tip:** Pehla din sirf MVC. Jab tak har MVC file bina dekhe samjha na sako,
@@ -2826,18 +2776,18 @@ O(n log k). Say both in the interview, and say the simple version is fine for sm
 
 ### Day 2: PostgreSQL + Sequelize inside MVC (biggest JD gap)
 - [ ] Read A9; draw the MVC `users` and `todos` tables with keys and constraints from memory
-- [ ] Write the 5 MVC operations in SQL and Sequelize (A9.4) without looking
-- [ ] Do the A12.3 upgrade: Sequelize in `backend/MVC` on a practice branch
+- [ ] Write the MVC operations in SQL and Sequelize (A9.3) without looking
+- [ ] Run the MVC API with `LOG_SQL=true` and match every SQL line to its Sequelize call
 - [ ] Section 13 Priority 5: joins, normalization, ACID, transactions, N+1
 - [ ] 2 DSA problems: two pointers
 
-> **Roman Urdu Tip:** Job PostgreSQL + Sequelize maangti hai, aur MVC mein yeh lagana sab se
-> aasaan hai kyunke MVC chhota hai. Aaj ka kaam kal interview mein "maine kiya hai" ban jayega.
+> **Roman Urdu Tip:** Job PostgreSQL + Sequelize maangti hai, aur yeh tumhare MVC mein ab asal
+> mein hai. Har Sequelize line ke upar SQL comment parho; yahi kal ka interview jawab hai.
 
 ### Day 3: TypeScript and tests inside MVC
 - [ ] Section 13 Priority 8: `type` vs `interface`, unions, generics, `unknown` vs `any`
-- [ ] A12.2: convert `backend/MVC/src/models/todoModel.js` to TypeScript
-- [ ] A12.4: write the 3 Jest tests for `todoModel.js` and run `npm test`
+- [ ] A12.3: convert `backend/MVC/src/models/todoModel.js` to TypeScript
+- [ ] A12.2: write the 4 Jest tests for `todoModel.js` and run `npm test`
 - [ ] Say the honest TypeScript and testing answers (Section 11) out loud 3 times
 - [ ] 2 DSA problems: sliding window (redo Longest Substring in JavaScript)
 
@@ -2846,7 +2796,7 @@ O(n log k). Say both in the interview, and say the simple version is fine for sm
 
 ### Day 4: Node, Express and backend concepts (MVC examples first)
 - [ ] A6 and A7: explain `server.js` order, errors and every MVC endpoint without notes
-- [ ] A12.1 #1: auth middleware with Firebase ID tokens and `owner_uid` (practice branch)
+- [ ] A12.1 #1: rate limit `/auth/login` (practice branch)
 - [ ] Section 15 (Backend Concepts) fully
 - [ ] 2 DSA problems: stack and queue
 
@@ -2856,7 +2806,7 @@ O(n log k). Say both in the interview, and say the simple version is fine for sm
 ### Day 5: JavaScript async + React/Redux internals (weak areas)
 - [ ] Section 13 Priority 1 and 2: every trace and prediction question
 - [ ] Explain `.unwrap()` with `TodoDashboard.handleAdd`
-- [ ] Explain why the frontend uses the DDD API and the MVC API is tested with Postman
+- [ ] Explain how the frontend reaches the MVC API: `client.js`, `VITE_API_URL`, Bearer token, `requireAuth`
 - [ ] 2 DSA problems: binary search
 
 > **Roman Urdu Tip:** Async aur Redux ke output wale sawal kaghaz par solve karo, phir browser
@@ -2865,7 +2815,7 @@ O(n log k). Say both in the interview, and say the simple version is fine for sm
 ### Day 6: Architecture, OOP, SOLID, Docker, CI, AWS
 - [ ] A8: write the MVC service + repository refactor from memory; name each SOLID letter
 - [ ] A13: explain "complete a todo" in MVC vs DDD
-- [ ] A12.5: Dockerfile for `backend/MVC`; Section 11.4 CI workflow
+- [ ] A12.4: Dockerfile for `backend/MVC`; Section 11.4 CI workflow
 - [ ] Practise the AWS plan answer (Section 4h) in 60 seconds
 - [ ] 2 DSA problems: linked list, recursion
 
@@ -2927,8 +2877,8 @@ O(n log k). Say both in the interview, and say the simple version is fine for sm
 
 **Read A15 (MVC cheat sheet) first.** This list covers the whole project.
 
-1. TodoFlow = React 18 + Redux Toolkit + Vite + Tailwind; two Express 5 backends: MVC (main
-   focus, Firestore, port 8001) and DDD (layers, 3 databases, port 8000, used by the frontend).
+1. TodoFlow = React 18 + Redux Toolkit + Vite + Tailwind; two Express 5 backends: MVC (main,
+   PostgreSQL + Sequelize, port 8001, used by the frontend) and DDD (layers, 3 databases, port 8000).
 2. Databases: PostgreSQL (raw SQL with `pg`), MongoDB, Firestore; one `DATABASE` switch.
 3. Layers: domain (rules) < application (use cases) < infrastructure + presentation.
 4. Rules live in `TodoItem`, `TaskTitle` (3 to 120 chars), `ReminderSettings.create()`.
@@ -2950,7 +2900,7 @@ O(n log k). Say both in the interview, and say the simple version is fine for sm
 20. Missing: FK on `owner_uid`, index `(owner_uid, created_at DESC)`, pagination.
 21. Reminders: scheduler + Resend + idempotency key; failures retried next scan.
 22. Google link only if Gmail or Workspace; GitHub uses `state` + verified email.
-23. **Not used:** TypeScript, Sequelize, AWS, Docker, CI, tests, helmet, rate limiting.
+23. **Not used:** TypeScript, AWS, Docker, CI, committed tests, helmet, rate limiting. (Sequelize: used in MVC.)
 24. Top improvements: rate limit, async hashing, race fixes, pagination + index, tests + CI.
 25. Scale story: stateless API + load balancer, RDS + replicas, cache, worker for scheduler.
 
@@ -3014,14 +2964,16 @@ Keep imports as `'../domain/todo.js'` (NodeNext style). In `package.json` script
 > files chalti rehti hain, aur tum aik aik file `.ts` banate jao. Interview mein yehi
 > "incremental migration" bolo.
 
-## 11.2 PostgreSQL with Sequelize (PostgreSQL: Partial; Sequelize: Not used)
+## 11.2 PostgreSQL with Sequelize (now used in the MVC backend; DDD keeps raw SQL)
 
 **a) Question:** "Have you used Sequelize? How do associations and migrations work?"
 
-**b) Honest answer:** "My project uses PostgreSQL with raw parameterized SQL through `pg`,
-including upserts and partial indexes. I have not used Sequelize in production. I modelled my
-`users` and `todos` tables as Sequelize models with `hasMany` and `belongsTo`, and wrote a
-migration that adds the foreign key."
+**b) Honest answer:** "My main backend uses Sequelize: `User` and `Todo` models with
+`hasMany`/`belongsTo`, two migrations with a foreign key, CHECK constraints and indexes, and a
+transaction with `SELECT ... FOR UPDATE` for completing a todo. My DDD backend uses raw
+parameterized SQL with `pg`. I added Sequelize recently on a learning branch, so I have not
+used it in production." The MVC code is the real example (A9). The steps below show how to
+add the same to the DDD backend as extra practice.
 
 **c) Upgrade (2 to 3 hours):** Sequelize models (Section 4d), one migration, and a
 `SequelizeTodoRepository` that implements the same `TodoRepository` contract.
@@ -3162,7 +3114,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     env:
-      VITE_API_URL: http://127.0.0.1:8000
+      VITE_API_URL: http://127.0.0.1:8001
       VITE_DEV_HOST: 127.0.0.1
       VITE_DEV_PORT: "5173"
       VITE_STRICT_PORT: "true"
@@ -4015,13 +3967,13 @@ into `frontend/dist/`.
 ### 3.4 Proxy vs CORS: how my requests reach the backend
 
 * **My project does not use a Vite proxy.** `client.js` uses the full URL from
-  `VITE_API_URL` (`http://127.0.0.1:8000`). The browser page is on port 5173, so this is a
-  **cross origin** request, and the backend must allow it: `app.js` uses
-  `cors({ origin: settings.allowedOrigins, credentials: true })` with `CORS_ORIGINS` from `.env`.
+  `VITE_API_URL` (`http://127.0.0.1:8001`, the MVC API). The browser page is on port 5173, so
+  this is a **cross origin** request, and the backend must allow it: `backend/MVC/server.js`
+  uses `cors({ origin: settings.corsOrigins, credentials: true })` with `CORS_ORIGINS` from `.env`.
 * **With a proxy** (alternative design):
 
 ```js
-server: { proxy: { '/api': { target: 'http://127.0.0.1:8000', rewrite: (p) => p.replace(/^\/api/, '') } } }
+server: { proxy: { '/api': { target: 'http://127.0.0.1:8001', rewrite: (p) => p.replace(/^\/api/, '') } } }
 ```
 
   The browser calls `/api/todos` on 5173 (same origin, no CORS), and the Vite dev server
@@ -4074,7 +4026,7 @@ server: { proxy: { '/api': { target: 'http://127.0.0.1:8000', rewrite: (p) => p.
 * `.gitignore`: ignores `.env`, `*serviceAccountKey.json`, `node_modules/`, `dist/`, logs,
   `.idea/`. `.vscode` folders were deleted from the repo in commits `d791e86` and `0bd26f4`;
   editor settings are personal and usually not committed.
-* `backend/DDD/.env.example` and `frontend/.env.example`: templates with placeholder values,
+* `backend/MVC/.env.example`, `backend/DDD/.env.example` and `frontend/.env.example`: templates with placeholder values,
   safe to commit. Real values go in `.env` (ignored).
 * Markdown docs: `README.md`, `backend/DDD/ARCHITECTURE.md`, `docs/*.md`; tables and code
   fences render on GitHub.
@@ -4146,7 +4098,8 @@ template for each. This part covers the four topics most likely to be misunderst
   this project** (practice task 2).
 * **Q [Hard]:** *Where would a missing authorization check be dangerous?* In
   `PostgreSQLTodoRepository.delete()`, without `AND owner_uid = $2` any logged in user could
-  delete any todo by id. The MVC API has exactly that problem (Section 5, finding 1).
+  delete any todo by id. The old MVC API had exactly that problem until I added `requireAuth`
+  and `owner_uid` filters (A10).
 
 > **Roman Urdu Tip:** IDOR attack yaad rakho: URL mein ID badal kar kisi aur ka data. Is se bachne ka tareeqa: har query mein owner check, jaise `owner_uid = $2`.
 
@@ -5037,7 +4990,7 @@ this project" marks a gap.
 5. **Where:** `currentUser.js` (authentication); `owner_uid` filters in every todo repository
    (authorization). Roles: **Not used in this project.**
 6. **If wrong:** IDOR (insecure direct object reference): changing an id in the URL exposes
-   another user's data, like the MVC API today.
+   another user's data, like the old MVC API before ownership was added.
 7. **Real world:** Google Drive: logged in is not enough; the file must be shared with you.
 8. **Answer:** "`currentUser` authenticates the JWT; every query filters by `owner_uid` from
    the token, which is my authorization. I would add roles with a `requireRole` middleware."
@@ -5146,8 +5099,8 @@ this project" marks a gap.
 3. **When:** any browser facing API.
 4. **How:** `Access-Control-Allow-Origin` and preflight `OPTIONS`; headers like
    `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`.
-5. **Where:** `app.js` `cors({ origin: settings.allowedOrigins, credentials: true })`; MVC
-   `cors()` open; helmet **Not used in this project**.
+5. **Where:** MVC `server.js` `cors({ origin: settings.corsOrigins, credentials: true })`, DDD
+   `app.js` the same with `settings.allowedOrigins`; helmet **Not used in this project**.
 6. **If wrong:** `*` with credentials is rejected by browsers; missing origin blocks your own
    frontend.
 7. **Real world:** production APIs list exact frontend domains.

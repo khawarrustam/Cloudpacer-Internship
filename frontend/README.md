@@ -1,7 +1,7 @@
 # TodoFlow Frontend
 
 TodoFlow's frontend is a responsive React application powered by Redux Toolkit,
-Axios, Tailwind CSS, and Vite. It communicates with the DDD API by default.
+Axios, Tailwind CSS, and Vite. It communicates with the MVC API (`backend/MVC`, port 8001) by default.
 
 ## Capabilities
 
@@ -32,7 +32,7 @@ App or TodoDashboard
     `-- dispatch(action)
             |
             v
-        async thunk -> API module -> DDD backend
+        async thunk -> API module -> MVC backend (port 8001)
             |
             v
         reducer updates Redux state
@@ -72,9 +72,9 @@ frontend/
 
 ## Requirements
 
-- Node.js 18+
+- Node.js 20+
 - npm
-- The DDD backend running on port `8000`
+- The MVC backend running on port `8001` (`backend/MVC`)
 
 ## Installation
 
@@ -87,21 +87,21 @@ npm ci
 
 ## Running locally
 
-Start the DDD backend first, then run:
+Start the MVC backend first (`npm run dev` in `backend\MVC`), then run:
 
 ```powershell
 npm run dev
 ```
 
-Open <http://localhost:5173>.
+Open <http://127.0.0.1:5173>.
 
 ## Configuration
 
-The default API URL is `http://127.0.0.1:8000`. To use another backend URL,
-create `frontend/.env`:
+The API URL comes from `frontend/.env` (copy `.env.example`). It points to the
+MVC backend; use `http://127.0.0.1:8000` to try the DDD backend instead:
 
 ```env
-VITE_API_URL=http://127.0.0.1:8000
+VITE_API_URL=http://127.0.0.1:8001
 VITE_GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 ```
 
@@ -152,10 +152,10 @@ Generated `dist` output is excluded from Git.
 
 ## Troubleshooting
 
-- **Network error:** confirm the DDD API is running at the configured URL.
-- **CORS error:** use `localhost:5173` or `127.0.0.1:5173`, both allowed by the
-  DDD backend.
-- **Login fails:** sign up in the database currently selected by the backend.
+- **Network error:** confirm the MVC API is running at the configured URL (`http://127.0.0.1:8001`).
+- **CORS error:** use `localhost:5173` or `127.0.0.1:5173`, both allowed by
+  `CORS_ORIGINS` in `backend/MVC/.env`.
+- **Login fails:** the MVC and DDD backends have separate users; sign up in the backend you are using.
 - **Google button says setup pending:** add the client ID to both `.env` files
   and restart Vite/backend.
 - **Google origin error:** add both local frontend URLs as Authorized JavaScript
@@ -168,6 +168,7 @@ Generated `dist` output is excluded from Git.
 
 - [Repository run guide](../README.md)
 - [Google login complete flow](../docs/GOOGLE_LOGIN_INTEGRATION_GUIDE.md)
+- [MVC backend documentation](../backend/MVC/README.md)
 - [DDD backend documentation](../backend/DDD/README.md)
 - [Redux Toolkit learning guide](REDUX_TOOLKIT_GUIDE.md)
 - [Architecture comparison](../docs/architecture.md)

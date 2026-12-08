@@ -2,7 +2,7 @@
   "name": "todoflow-mvc-api",
   "version": "2.0.0",
   "private": true,
-  "description": "TodoFlow backend built with the traditional MVC pattern on Node.js, Express, and Firebase.",
+  "description": "TodoFlow backend built with the traditional MVC pattern on Node.js, Express, PostgreSQL (Sequelize) and Firebase Auth.",
   "type": "module",
   "main": "server.js",
   "engines": {
@@ -10,12 +10,25 @@
   },
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "db:create": "sequelize-cli db:create",
+    "db:migrate": "sequelize-cli db:migrate",
+    "db:migrate:undo": "sequelize-cli db:migrate:undo",
+    "db:migrate:status": "sequelize-cli db:migrate:status"
   },
   "dependencies": {
     "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
     "express": "^5.1.0",
-    "firebase-admin": "^13.4.0",
+    "google-auth-library": "^11.3.4",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "pg-hstore": "^2.3.4",
+    "resend": "^6.42.0",
+    "sequelize": "^6.37.8",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "sequelize-cli": "^6.6.5"
   }
 }

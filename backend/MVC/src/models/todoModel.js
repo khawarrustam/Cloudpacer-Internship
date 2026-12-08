@@ -15,6 +15,16 @@
  * - `createTodoObject`, `markCompleted` and the error classes are used by
  *   `src/controllers/todoController.js`.
  * - `Priority` and `ReminderOption` are used by the Sequelize model `Todo.js`.
+ *
+ * SQL: this file sends NO SQL. It only builds and checks plain objects.
+ * The object from `createTodoObject()` becomes SQL in the controller:
+ *   Todo.create(createTodoObject(...))  →
+ *   INSERT INTO "todos" ("id","owner_uid","title","priority","is_completed","created_at",
+ *     "completed_at","due_at","reminder_option","reminder_at","reminder_email","reminder_sent_at")
+ *   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ...;
+ * `markCompleted()` returns the fields the controller saves with `row.update(...)`:
+ *   UPDATE "todos" SET "is_completed"=$1,"completed_at"=$2 WHERE "id" = $3
+ * The full queries are written next to each call in `todoController.js`.
  * =============================================================================
  */
 

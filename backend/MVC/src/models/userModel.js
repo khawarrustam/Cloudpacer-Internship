@@ -115,13 +115,18 @@ async function loginWithProvider(identity, column, providerName, canLink) {
 
   if (!user) {
     try {
-      // Sequelize:  User.create({ id, email, display_name, google_sub })
-      // Actual SQL: INSERT INTO "users" ("id","email","display_name","google_sub","created_at")
-      //             VALUES ($1,$2,$3,$4,$5)
-      //             RETURNING "id","email","display_name","password_hash","google_sub","github_sub","created_at";
-      // Simple SQL: INSERT INTO users (id, email, display_name, google_sub, created_at)
-      //             VALUES ('b2c3d4e5-...', 'ali@gmail.com', 'Ali', '1234567890', now()) RETURNING *;
-      // password_hash is not in the column list, so it stays NULL (social-only account).
+      // ── Sequelize ──────────────────────────────────────────────────────────
+      //   User.create({ id, email, display_name, google_sub })     (or github_sub)
+      // ── Actual SQL sent to PostgreSQL ──────────────────────────────────────
+      //   INSERT INTO "users" ("id","email","display_name","google_sub","created_at")
+      //   VALUES ($1,$2,$3,$4,$5)
+      //   RETURNING "id","email","display_name","password_hash","google_sub","github_sub","created_at";
+      //   -- $1 = 'b2c3d4e5-...', $2 = 'ali@gmail.com', $3 = 'Ali', $4 = '1234567890', $5 = now
+      // ── Same thing in simple SQL ───────────────────────────────────────────
+      //   INSERT INTO users (id, email, display_name, google_sub, created_at)
+      //   VALUES ('b2c3d4e5-...', 'ali@gmail.com', 'Ali', '1234567890', now())
+      //   RETURNING *;
+      //   -- password_hash is not in the column list, so it stays NULL (social-only account).
       user = await User.create({
         id: randomUUID(),
         email: identity.email,
@@ -144,10 +149,14 @@ async function loginWithProvider(identity, column, providerName, canLink) {
     if (!canLink) {
       throw new AuthError('Use your password for this non-Google-managed email account.');
     }
-    // Sequelize:  user.update({ google_sub: '1234567890' })
-    // Actual SQL: UPDATE "users" SET "google_sub"=$1 WHERE "id" = $2
-    // Simple SQL: UPDATE users SET google_sub = '1234567890' WHERE id = 'a1b2c3d4-...';
-    // (links the provider to the existing account)
+    // ── Sequelize ────────────────────────────────────────────────────────────
+    //   user.update({ google_sub: '1234567890' })     (or github_sub)
+    // ── Actual SQL sent to PostgreSQL ────────────────────────────────────────
+    //   UPDATE "users" SET "google_sub"=$1 WHERE "id" = $2
+    //   -- $1 = '1234567890', $2 = 'a1b2c3d4-0000-4000-8000-000000000001'
+    // ── Same thing in simple SQL ─────────────────────────────────────────────
+    //   UPDATE users SET google_sub = '1234567890' WHERE id = 'a1b2c3d4-...';
+    //   -- Links the provider to the existing account. Only the changed column is sent.
     await user.update({ [column]: identity.subject });
   }
   return session(user);

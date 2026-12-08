@@ -40,11 +40,19 @@ export async function signup({ email, password, displayName }) {
     throw new SignupError('Password must have at least 6 characters.');
   }
   try {
-    // SQL ($1..$5 are bound values):
+    // ── Sequelize ────────────────────────────────────────────────────────────
+    //   User.create({ id, email, display_name, password_hash })
+    // ── Actual SQL sent to PostgreSQL ────────────────────────────────────────
     //   INSERT INTO "users" ("id","email","display_name","password_hash","created_at")
     //   VALUES ($1,$2,$3,$4,$5)
     //   RETURNING "id","email","display_name","password_hash","google_sub","github_sub","created_at";
-    // A duplicate email fails here with PostgreSQL error 23505 (unique_violation).
+    //   -- $1 = 'a1b2c3d4-...', $2 = 'sara@example.com', $3 = 'Sara', $4 = '<salt:hash>', $5 = now
+    // ── Same thing in simple SQL ─────────────────────────────────────────────
+    //   INSERT INTO users (id, email, display_name, password_hash, created_at)
+    //   VALUES ('a1b2c3d4-...', 'sara@example.com', 'Sara', '<salt:hash>', now())
+    //   RETURNING *;
+    // A duplicate email fails here with PostgreSQL error 23505 (unique_violation),
+    // which Sequelize throws as UniqueConstraintError.
     const user = await User.create({
       id: randomUUID(),
       email: cleanEmail(email),
@@ -62,10 +70,16 @@ export async function signup({ email, password, displayName }) {
 }
 
 export async function login({ email, password }) {
-  // SQL (uses the UNIQUE index on users.email):
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   User.findOne({ where: { email: 'sara@example.com' } })
+  // ── Actual SQL sent to PostgreSQL ──────────────────────────────────────────
   //   SELECT "id", "email", "display_name", "password_hash", "google_sub", "github_sub", "created_at"
   //   FROM "users" AS "User"
   //   WHERE "User"."email" = 'sara@example.com';
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   SELECT * FROM users WHERE email = 'sara@example.com';
+  //   -- No LIMIT 1 here: email is declared unique, so Sequelize knows at most one row matches.
+  //   -- The UNIQUE index on users.email makes this lookup fast.
   const user = await User.findOne({ where: { email: cleanEmail(email) } });
   // Same message for "no user" and "wrong password", so emails cannot be probed.
   if (!user || !(await passwordMatches(password, user.password_hash))) {
@@ -79,17 +93,35 @@ export async function login({ email, password }) {
  * or link the provider to the existing account when `canLink` allows it.
  */
 async function loginWithProvider(identity, column, providerName, canLink) {
-  // SQL (column is "google_sub" or "github_sub"; partial unique index on it):
-  //   SELECT "id", "email", ... FROM "users" AS "User" WHERE "User"."google_sub" = '<provider id>';
-  // and only if nothing was found:
-  //   SELECT "id", "email", ... FROM "users" AS "User" WHERE "User"."email" = '<verified email>';
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   User.findOne({ where: { google_sub: '1234567890' } })     (or github_sub)
+  //   ?? User.findOne({ where: { email: 'ali@gmail.com' } })   (only if the first finds nothing)
+  // ── Actual SQL sent to PostgreSQL ──────────────────────────────────────────
+  //   SELECT "id", "email", "display_name", "password_hash", "google_sub", "github_sub", "created_at"
+  //   FROM "users" AS "User"
+  //   WHERE "User"."google_sub" = '1234567890'
+  //   LIMIT 1;
+  //   -- then, only if no row:
+  //   SELECT "id", "email", "display_name", "password_hash", "google_sub", "github_sub", "created_at"
+  //   FROM "users" AS "User"
+  //   WHERE "User"."email" = 'ali@gmail.com';
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   SELECT * FROM users WHERE google_sub = '1234567890' LIMIT 1;
+  //   SELECT * FROM users WHERE email = 'ali@gmail.com';
+  //   -- LIMIT 1 appears for google_sub because the model does not mark it unique
+  //   -- (the database has a partial unique index, but Sequelize does not know that).
   let user = await User.findOne({ where: { [column]: identity.subject } })
     ?? await User.findOne({ where: { email: identity.email } });
 
   if (!user) {
     try {
-      // SQL: INSERT INTO "users" ("id","email","display_name","google_sub","created_at")
-      //      VALUES ($1,$2,$3,$4,$5) RETURNING ...;   (password_hash stays NULL)
+      // Sequelize:  User.create({ id, email, display_name, google_sub })
+      // Actual SQL: INSERT INTO "users" ("id","email","display_name","google_sub","created_at")
+      //             VALUES ($1,$2,$3,$4,$5)
+      //             RETURNING "id","email","display_name","password_hash","google_sub","github_sub","created_at";
+      // Simple SQL: INSERT INTO users (id, email, display_name, google_sub, created_at)
+      //             VALUES ('b2c3d4e5-...', 'ali@gmail.com', 'Ali', '1234567890', now()) RETURNING *;
+      // password_hash is not in the column list, so it stays NULL (social-only account).
       user = await User.create({
         id: randomUUID(),
         email: identity.email,
@@ -112,7 +144,10 @@ async function loginWithProvider(identity, column, providerName, canLink) {
     if (!canLink) {
       throw new AuthError('Use your password for this non-Google-managed email account.');
     }
-    // SQL: UPDATE "users" SET "google_sub"=$1 WHERE "id" = $2;   (links the provider)
+    // Sequelize:  user.update({ google_sub: '1234567890' })
+    // Actual SQL: UPDATE "users" SET "google_sub"=$1 WHERE "id" = $2
+    // Simple SQL: UPDATE users SET google_sub = '1234567890' WHERE id = 'a1b2c3d4-...';
+    // (links the provider to the existing account)
     await user.update({ [column]: identity.subject });
   }
   return session(user);
@@ -134,9 +169,17 @@ export async function loginWithGitHub(code) {
 /** Token → live user. A deleted user's still-valid token is rejected. */
 export async function findUserForToken(token) {
   const { uid, email } = readToken(token);
-  // SQL (runs on every protected request, by primary key, so it is fast):
-  //   SELECT "id", "email", ... FROM "users" AS "User"
-  //   WHERE "User"."id" = '<uid from token>' AND "User"."email" = '<email from token>';
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   User.findOne({ where: { id: uid, email } })
+  // ── Actual SQL sent to PostgreSQL ──────────────────────────────────────────
+  //   SELECT "id", "email", "display_name", "password_hash", "google_sub", "github_sub", "created_at"
+  //   FROM "users" AS "User"
+  //   WHERE "User"."id" = 'a1b2c3d4-0000-4000-8000-000000000001'
+  //     AND "User"."email" = 'sara@example.com';
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   SELECT * FROM users WHERE id = 'a1b2c3d4-...' AND email = 'sara@example.com';
+  //   -- Runs on EVERY protected request (uid and email come from the JWT).
+  //   -- Fast: it uses the primary key.
   const user = await User.findOne({ where: { id: uid, email } });
   if (!user) {
     throw new AuthError('This account no longer exists. Please sign up again.');

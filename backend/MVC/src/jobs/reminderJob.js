@@ -37,14 +37,34 @@ export function startReminderJob() {
     running = true;
     try {
       const now = new Date();
-      // SQL (uses the partial index todos_due_reminders_idx):
-      //   SELECT "id", "owner_uid", "title", ... , "reminder_sent_at"
+      // ── Sequelize ────────────────────────────────────────────────────────────
+      //   Todo.findAll({
+      //     where: { is_completed: false, reminder_sent_at: null,
+      //              reminder_at: { [Op.ne]: null, [Op.lte]: now } },
+      //     order: [['reminder_at', 'ASC']],
+      //     limit: 50,
+      //   })
+      // ── Actual SQL sent to PostgreSQL ────────────────────────────────────────
+      //   SELECT "id", "owner_uid", "title", "priority", "is_completed", "created_at",
+      //          "completed_at", "due_at", "reminder_option", "reminder_at",
+      //          "reminder_email", "reminder_sent_at"
       //   FROM "todos" AS "Todo"
       //   WHERE "Todo"."is_completed" = false
       //     AND "Todo"."reminder_sent_at" IS NULL
-      //     AND ("Todo"."reminder_at" IS NOT NULL AND "Todo"."reminder_at" <= '<now>')
+      //     AND ("Todo"."reminder_at" IS NOT NULL
+      //          AND "Todo"."reminder_at" <= '2026-12-08 00:31:03.760 +00:00')
       //   ORDER BY "Todo"."reminder_at" ASC
       //   LIMIT 50;
+      // ── Same thing in simple SQL ─────────────────────────────────────────────
+      //   SELECT * FROM todos
+      //   WHERE is_completed = false
+      //     AND reminder_sent_at IS NULL
+      //     AND reminder_at IS NOT NULL
+      //     AND reminder_at <= now()
+      //   ORDER BY reminder_at ASC
+      //   LIMIT 50;
+      //   -- [Op.ne]: null becomes IS NOT NULL, [Op.lte] becomes <=.
+      //   -- Fast because of the partial index todos_due_reminders_idx.
       const due = await Todo.findAll({
         where: {
           is_completed: false,
@@ -62,7 +82,9 @@ export function startReminderJob() {
         if (!reminderIsDue(todo, now)) continue;
         try {
           const emailId = await sendReminder(todo);
-          // SQL: UPDATE "todos" SET "reminder_sent_at"=$1 WHERE "id" = $2;
+          // Sequelize:  row.update({ reminder_sent_at: now })
+          // Actual SQL: UPDATE "todos" SET "reminder_sent_at"=$1 WHERE "id" = $2
+          // Simple SQL: UPDATE todos SET reminder_sent_at = now() WHERE id = 'f9e8d7c6-...';
           await row.update({ reminder_sent_at: now });
           sent += 1;
           console.log(`📧 Reminder sent for todo ${todo.id} (${emailId})`);

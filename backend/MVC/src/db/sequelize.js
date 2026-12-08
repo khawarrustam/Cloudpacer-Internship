@@ -35,11 +35,15 @@ export const sequelize = new Sequelize(settings.postgresqlUrl, {
  *    fails with a clear message instead of a 500 on the first request.
  */
 export async function connectDatabase() {
-  // SQL: SELECT 1+1 AS result
+  // Sequelize:  sequelize.authenticate()
+  // Actual SQL: SELECT 1+1 AS result
+  // (a tiny query that only proves the URL, user and password work)
   await sequelize.authenticate();
   for (const table of ['users', 'todos']) {
-    // SQL: SELECT table_name FROM information_schema.tables
-    //      WHERE table_schema = 'public' AND table_name = 'users';
+    // Sequelize:  sequelize.getQueryInterface().tableExists('users')
+    // Actual SQL: SELECT table_name FROM information_schema.tables
+    //             WHERE table_schema = 'public' AND table_name = 'users'
+    // (information_schema is PostgreSQL's built-in list of all tables)
     if (!(await sequelize.getQueryInterface().tableExists(table))) {
       throw new Error(`Table "${table}" not found. Run: npm run db:migrate`);
     }

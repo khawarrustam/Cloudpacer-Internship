@@ -120,11 +120,22 @@ router.post('/', async (req, res) => {
   console.log('   ➡️  STEP 3: Controller → saving with Sequelize');
   console.log('              Todo.create(todo)  →  INSERT INTO todos ...');
 
-  // SQL (what Sequelize runs; $1..$12 are bound values, never string-joined):
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   Todo.create(todo)
+  // ── Actual SQL sent to PostgreSQL (captured with LOG_SQL=true) ──────────────
   //   INSERT INTO "todos" ("id","owner_uid","title","priority","is_completed","created_at",
-  //     "completed_at","due_at","reminder_option","reminder_at","reminder_email","reminder_sent_at")
+  //                        "completed_at","due_at","reminder_option","reminder_at",
+  //                        "reminder_email","reminder_sent_at")
   //   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-  //   RETURNING "id","owner_uid","title", ... ,"reminder_sent_at";
+  //   RETURNING "id","owner_uid","title","priority","is_completed","created_at",
+  //             "completed_at","due_at","reminder_option","reminder_at",
+  //             "reminder_email","reminder_sent_at";
+  //   -- $1..$12 are sent separately from the SQL (bound values), so user input
+  //   -- can never change the query. Example: $1 = 'f9e8d7c6-...', $3 = 'Learn SQL'.
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   INSERT INTO todos (id, owner_uid, title, priority, ...)
+  //   VALUES ('f9e8d7c6-...', 'a1b2c3d4-...', 'Learn SQL', 'HIGH', ...)
+  //   RETURNING *;
   const saved = await Todo.create(todo);
 
   console.log('   ✅ STEP 4: PostgreSQL saved the row!');
@@ -139,11 +150,20 @@ router.get('/', async (req, res) => {
   console.log('   ➡️  STEP 1: Controller → querying PostgreSQL with Sequelize');
   console.log("              Todo.findAll({ where: { owner_uid }, order: [['created_at', 'DESC']] })");
 
-  // SQL (uses index todos_owner_created_idx on (owner_uid, created_at)):
-  //   SELECT "id", "owner_uid", "title", ... , "reminder_sent_at"
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   Todo.findAll({ where: { owner_uid: req.user.uid }, order: [['created_at', 'DESC']] })
+  // ── Actual SQL sent to PostgreSQL ──────────────────────────────────────────
+  //   SELECT "id", "owner_uid", "title", "priority", "is_completed", "created_at",
+  //          "completed_at", "due_at", "reminder_option", "reminder_at",
+  //          "reminder_email", "reminder_sent_at"
   //   FROM "todos" AS "Todo"
-  //   WHERE "Todo"."owner_uid" = '<user uuid>'
+  //   WHERE "Todo"."owner_uid" = 'a1b2c3d4-0000-4000-8000-000000000001'
   //   ORDER BY "Todo"."created_at" DESC;
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   SELECT * FROM todos
+  //   WHERE owner_uid = 'a1b2c3d4-0000-4000-8000-000000000001'
+  //   ORDER BY created_at DESC;
+  //   -- Fast because of the index todos_owner_created_idx (owner_uid, created_at).
   const rows = await Todo.findAll({
     where: { owner_uid: req.user.uid },
     order: [['created_at', 'DESC']],
@@ -163,10 +183,20 @@ router.get('/:todoId', async (req, res) => {
   assertValidId(todoId);
   console.log('   ➡️  STEP 1: Todo.findOne({ where: { id, owner_uid } })');
 
-  // SQL (owner in the WHERE = another user's todo is simply "not found"):
-  //   SELECT "id", "owner_uid", "title", ... , "reminder_sent_at"
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   Todo.findOne({ where: { id: todoId, owner_uid: req.user.uid } })
+  // ── Actual SQL sent to PostgreSQL ──────────────────────────────────────────
+  //   SELECT "id", "owner_uid", "title", "priority", "is_completed", "created_at",
+  //          "completed_at", "due_at", "reminder_option", "reminder_at",
+  //          "reminder_email", "reminder_sent_at"
   //   FROM "todos" AS "Todo"
-  //   WHERE "Todo"."id" = '<todo uuid>' AND "Todo"."owner_uid" = '<user uuid>';
+  //   WHERE "Todo"."id" = 'f9e8d7c6-0000-4000-8000-000000000002'
+  //     AND "Todo"."owner_uid" = 'a1b2c3d4-0000-4000-8000-000000000001';
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   SELECT * FROM todos
+  //   WHERE id = 'f9e8d7c6-...' AND owner_uid = 'a1b2c3d4-...';
+  //   -- No LIMIT is added because "id" is the primary key (at most one row).
+  //   -- The owner_uid condition means another user's todo returns 0 rows -> 404.
   const row = await Todo.findOne({ where: { id: todoId, owner_uid: req.user.uid } });
 
   if (!row) {
@@ -189,14 +219,30 @@ router.patch('/:todoId/complete', async (req, res) => {
   console.log('              cannot complete the same todo at the same time.');
 
   // Managed transaction: COMMIT if the callback finishes, ROLLBACK if it throws.
-  // SQL for the whole block:
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   sequelize.transaction(async (transaction) => {
+  //     Todo.findOne({ where: { id, owner_uid }, transaction, lock: transaction.LOCK.UPDATE })
+  //     row.update({ is_completed: true, completed_at }, { transaction })
+  //   })
+  // ── Actual SQL sent to PostgreSQL (4 statements) ───────────────────────────
   //   START TRANSACTION;
-  //   SELECT "id", "owner_uid", "title", ... , "reminder_sent_at"
+  //   SELECT "id", "owner_uid", "title", "priority", "is_completed", "created_at",
+  //          "completed_at", "due_at", "reminder_option", "reminder_at",
+  //          "reminder_email", "reminder_sent_at"
   //   FROM "todos" AS "Todo"
-  //   WHERE "Todo"."id" = '<todo uuid>' AND "Todo"."owner_uid" = '<user uuid>'
-  //   FOR UPDATE;                        -- locks the row until COMMIT/ROLLBACK
-  //   UPDATE "todos" SET "is_completed"=$1,"completed_at"=$2 WHERE "id" = $3;
-  //   COMMIT;                            -- or ROLLBACK; on 404 / already completed
+  //   WHERE "Todo"."id" = 'f9e8d7c6-0000-4000-8000-000000000002'
+  //     AND "Todo"."owner_uid" = 'a1b2c3d4-0000-4000-8000-000000000001'
+  //   FOR UPDATE;
+  //   UPDATE "todos" SET "is_completed"=$1,"completed_at"=$2 WHERE "id" = $3
+  //   COMMIT;
+  //   -- (ROLLBACK; instead of COMMIT if the todo is missing or already completed)
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   BEGIN;
+  //   SELECT * FROM todos WHERE id = 'f9e8d7c6-...' AND owner_uid = 'a1b2c3d4-...' FOR UPDATE;
+  //   UPDATE todos SET is_completed = true, completed_at = now() WHERE id = 'f9e8d7c6-...';
+  //   COMMIT;
+  //   -- FOR UPDATE locks this row: a second request for the same todo WAITS here
+  //   -- until COMMIT, then sees is_completed = true and gets 400.
   const updated = await sequelize.transaction(async (transaction) => {
     const row = await Todo.findOne({
       where: { id: todoId, owner_uid: req.user.uid },
@@ -226,7 +272,9 @@ router.patch('/:todoId/complete', async (req, res) => {
     }
 
     console.log('   ➡️  STEP 4: row.update(...)  →  UPDATE todos SET is_completed = true ...');
-    // SQL: UPDATE "todos" SET "is_completed"=$1,"completed_at"=$2 WHERE "id" = $3;
+    // Actual SQL:  UPDATE "todos" SET "is_completed"=$1,"completed_at"=$2 WHERE "id" = $3
+    // Simple SQL:  UPDATE todos SET is_completed = true, completed_at = now() WHERE id = 'f9e8d7c6-...';
+    // (Sequelize only sends the columns that changed.)
     await row.update(
       { is_completed: true, completed_at: completed.completed_at },
       { transaction },
@@ -246,8 +294,15 @@ router.delete('/:todoId', async (req, res) => {
   console.log('   ➡️  STEP 1: Todo.destroy({ where: { id, owner_uid } })');
   console.log('              One DELETE statement; it returns how many rows it removed.');
 
-  // SQL (one statement; PostgreSQL reports how many rows it deleted):
-  //   DELETE FROM "todos" WHERE "id" = '<todo uuid>' AND "owner_uid" = '<user uuid>';
+  // ── Sequelize ──────────────────────────────────────────────────────────────
+  //   Todo.destroy({ where: { id: todoId, owner_uid: req.user.uid } })
+  // ── Actual SQL sent to PostgreSQL ──────────────────────────────────────────
+  //   DELETE FROM "todos"
+  //   WHERE "id" = 'f9e8d7c6-0000-4000-8000-000000000002'
+  //     AND "owner_uid" = 'a1b2c3d4-0000-4000-8000-000000000001'
+  // ── Same thing in simple SQL ───────────────────────────────────────────────
+  //   DELETE FROM todos WHERE id = 'f9e8d7c6-...' AND owner_uid = 'a1b2c3d4-...';
+  //   -- PostgreSQL replies "DELETE 1" or "DELETE 0"; Sequelize returns that number.
   const deletedCount = await Todo.destroy({ where: { id: todoId, owner_uid: req.user.uid } });
 
   if (deletedCount === 0) {
